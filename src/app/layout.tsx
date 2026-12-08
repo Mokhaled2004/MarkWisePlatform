@@ -58,8 +58,13 @@ const andersonGrotesk = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Platform — Automated Exam Corrector",
-  description: "AI-powered exam evaluation and external grading API service",
+  title: "MarkWise — Automated Exam Corrector",
+  description: "AI-powered exam evaluation and classroom grading platform",
+  icons: {
+    icon: "/logo.png",
+    shortcut: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({
