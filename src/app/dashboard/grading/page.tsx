@@ -1,0 +1,1008 @@
+"use client";
+
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCohort } from "@/lib/context/CohortContext";
+import { useToast } from "@/lib/context/NotificationContext";
+import { useGrading } from "@/lib/context/GradingContext";
+import { CatLoader } from "@/components/ui/CatLoader";
+import { RoundedDropdown, DropdownOption } from "@/components/ui/RoundedDropdown";
+import { ReportReviewModal } from "@/components/grading/ReportReviewModal";
+import { PdfPreviewModal } from "@/components/reports/PdfPreviewModal";
+import { WorkedSolutionsModal } from "@/components/reports/WorkedSolutionsModal";
+import { loadStampConfig } from "@/lib/stamper";
+import { annotateMarkedPaperPdf } from "@/lib/marked-paper";
+import { buildPdfFileName } from "@/lib/pdf-filename";
+
+interface SavedPaper {
+  id: string;
+  subject_code: string;
+  subject_title?: string;
+  paper_title?: string;
+  paper_number?: number | string;
+  session: string;
+  year: number;
+  total_marks: number;
+  status?: string;
+}
+
+interface CachedQuestionEntry {
+  subject_code: string;
+  paper_title: string;
+  session: string;
+  question_number: number;
+  chapter_title?: string;
+}
+
+interface QueueItem {
+  id: string;
+  paper_id: string | null;
+  assignment_id: string | null;
+  student_name: string;
+  candidate_number: string | null;
+  total_marks_awarded: number;
+  total_marks_available: number;
+  percentage: string;
+  grade: string;
+  report_data: Record<string, any> | null;
+  teacher_feedback: string | null;
+  teacher_score_override: number | null;
+  file_path: string | null;
+  submission_status: string;
+  is_late: boolean;
+  created_at: string;
+  assignment_title: string;
+  assignment_type: string;
+  assignment_code: string;
+  assignment_paper_id: string | null;
+  assignment_question_map: CachedQuestionEntry[] | null;
+  subject_code: string;
+  cohort_id: string;
+  cohort_name: string | null;
+}
+
+interface AssignmentGroup {
+  assignmentId: string;
+  title: string;
+  type: string;
+  code: string;
+  subjectCode: string;
+  cohortName: string;
+  mappedPaperId: string | null;
+  questionMap: CachedQuestionEntry[] | null;
+  items: QueueItem[];
+}
+
+export default function GradingQueuePage() {
+  const { activeCohortId } = useCohort();
+  const { toast } = useToast();
+
+  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [savedPapers, setSavedPapers] = useState<SavedPaper[]>([]);
+  const [engineConnected, setEngineConnected] = useState<boolean | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Filter & Search
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "GRADED" | "REVIEWED">("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Active grading states (global context persists across dashboard navigation)
+  const {
+    gradingRowId,
+    gradingAssignmentId,
+    startSingleGrading,
+    startBatchGrading,
+  } = useGrading();
+  const [savingMappingId, setSavingMappingId] = useState<string | null>(null);
+
+  // Report Review Modal
+  const [reviewTarget, setReviewTarget] = useState<{
+    submissionId?: string | null;
+    studentName: string;
+    candidateNumber?: string | null;
+    assignmentTitle?: string;
+    totalAwarded: number;
+    totalAvailable: number;
+    percentage: string;
+    grade: string;
+    teacherScoreOverride?: number | null;
+    teacherFeedback?: string | null;
+    reportData: Record<string, any> | null;
+  } | null>(null);
+
+  // Teacher Verification / Lamp Notes Modal
+  const [teacherNotesTarget, setTeacherNotesTarget] = useState<{
+    item: QueueItem;
+    assignmentTitle: string;
+    notes: string[];
+    needsReview: boolean;
+  } | null>(null);
+
+  // Worked Solutions Gallery Modal
+  const [solutionsTarget, setSolutionsTarget] = useState<{
+    paperId: string;
+    title: string;
+  } | null>(null);
+
+  // Marked PDF Preview Modal
+  const [downloadingMarkedId, setDownloadingMarkedId] = useState<string | null>(null);
+  const [pdfPreview, setPdfPreview] = useState<{
+    open: boolean;
+    title: string;
+    subtitle?: string;
+    url: string | null;
+    fileName: string;
+    loading: boolean;
+  }>({ open: false, title: "", url: null, fileName: "", loading: false });
+
+  const closePdfPreview = () => {
+    setPdfPreview((prev) => {
+      if (prev.url) window.URL.revokeObjectURL(prev.url);
+      return { open: false, title: "", url: null, fileName: "", loading: false };
+    });
+  };
+
+  const handleMarkedPaperPdf = async (item: QueueItem, groupTitle: string) => {
+    const fileName = buildPdfFileName(
+      item.student_name,
+      item.assignment_title || groupTitle,
+      "Marked_Paper"
+    );
+
+    setDownloadingMarkedId(item.id);
+    setPdfPreview((prev) => {
+      if (prev.url) window.URL.revokeObjectURL(prev.url);
+      return {
+        open: true,
+        title: `Marked Paper (Red Ink + Stamp) — ${item.student_name}`,
+        subtitle: groupTitle,
+        url: null,
+        fileName,
+        loading: true,
+      };
+    });
+
+    try {
+      const res = await fetch(`/api/reports/source-file?id=${encodeURIComponent(item.id)}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Original paper file not found" }));
+        throw new Error(err.error || "Original paper file not found");
+      }
+      const sourceMime = res.headers.get("content-type") || "application/pdf";
+      const sourceBytes = new Uint8Array(await res.arrayBuffer());
+      const stampConfig = loadStampConfig();
+      const score =
+        item.teacher_score_override !== null && item.teacher_score_override !== undefined
+          ? item.teacher_score_override
+          : item.total_marks_awarded;
+
+      const finalBytes = await annotateMarkedPaperPdf({
+        sourceBytes,
+        sourceMime,
+        reportData: item.report_data,
+        marks: score,
+        total: item.total_marks_available,
+        grade: item.grade,
+        teacherFeedback: item.teacher_feedback,
+        stampConfig,
+        paperId: item.assignment_paper_id || item.paper_id,
+        studentName: item.student_name,
+        candidateNumber: item.candidate_number,
+        assignmentTitle: item.assignment_title,
+        subjectCode: item.subject_code,
+      });
+
+      const pdfBlob = new Blob([new Uint8Array(finalBytes)], { type: "application/pdf" });
+      const url = window.URL.createObjectURL(pdfBlob);
+      setPdfPreview((prev) => ({
+        ...prev,
+        url,
+        loading: false,
+      }));
+    } catch (err: unknown) {
+      closePdfPreview();
+      toast.error(
+        "Marked Paper Unavailable",
+        err instanceof Error ? err.message : "Could not annotate student paper."
+      );
+    } finally {
+      setDownloadingMarkedId(null);
+    }
+  };
+
+  const handleViewSourcePdf = async (item: QueueItem, groupTitle: string) => {
+    const fileName = buildPdfFileName(
+      item.student_name,
+      item.assignment_title || groupTitle,
+      "Submitted_Paper"
+    );
+    setPdfPreview((prev) => {
+      if (prev.url) window.URL.revokeObjectURL(prev.url);
+      return {
+        open: true,
+        title: `Submitted Paper — ${item.student_name}`,
+        subtitle: groupTitle,
+        url: null,
+        fileName,
+        loading: true,
+      };
+    });
+    try {
+      const res = await fetch(`/api/reports/source-file?id=${encodeURIComponent(item.id)}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Submitted file not found" }));
+        throw new Error(err.error || "Submitted file not found");
+      }
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      setPdfPreview((prev) => ({ ...prev, url, loading: false }));
+    } catch (err: unknown) {
+      closePdfPreview();
+      toast.error(
+        "Submission Unavailable",
+        err instanceof Error ? err.message : "Could not load submitted PDF."
+      );
+    }
+  };
+
+  const fetchPapers = useCallback(async () => {
+    try {
+      const res = await fetch("/api/grading/papers");
+      const data = await res.json();
+      setEngineConnected(Boolean(data.connected));
+      setSavedPapers(data.papers || []);
+    } catch {
+      setEngineConnected(false);
+    }
+  }, []);
+
+  const fetchQueue = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      setError(null);
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const headers: Record<string, string> = {};
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const params = new URLSearchParams();
+      if (activeCohortId) params.set("cohort_id", activeCohortId);
+      const res = await fetch(`/api/grading/queue?${params.toString()}`, { headers });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load grading queue");
+
+      setQueue(data.submissions || []);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Error loading queue");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [activeCohortId]);
+
+  useEffect(() => {
+    fetchPapers();
+    fetchQueue();
+  }, [fetchPapers, fetchQueue]);
+
+  const paperOptions: DropdownOption[] = useMemo(
+    () =>
+      savedPapers.map((p) => ({
+        value: p.id,
+        label:
+          p.paper_title ||
+          `${p.subject_code} ${p.session} ${p.year} (Paper ${p.paper_number || 1})`,
+      })),
+    [savedPapers]
+  );
+
+  // Filter queue items first
+  const filteredQueue = useMemo(() => {
+    return queue.filter((item) => {
+      const matchesSearch =
+        item.student_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        item.assignment_title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (item.candidate_number || "").toLowerCase().includes(searchQuery.toLowerCase());
+
+      const matchesStatus =
+        statusFilter === "ALL"
+          ? true
+          : statusFilter === "PENDING"
+          ? item.submission_status === "PENDING_GRADING"
+          : statusFilter === "GRADED"
+          ? item.submission_status === "AI_GRADED" || item.submission_status === "GRADED"
+          : item.submission_status === "REVIEWED";
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [queue, searchQuery, statusFilter]);
+
+  // Group filtered items by Assignment
+  const assignmentGroups: AssignmentGroup[] = useMemo(() => {
+    const map = new Map<string, AssignmentGroup>();
+    for (const item of filteredQueue) {
+      const key = item.assignment_id || "unassigned";
+      if (!map.has(key)) {
+        map.set(key, {
+          assignmentId: key,
+          title: item.assignment_title,
+          type: item.assignment_type || "classified",
+          code: item.assignment_code,
+          subjectCode: item.subject_code,
+          cohortName: item.cohort_name || item.subject_code,
+          mappedPaperId: item.assignment_paper_id,
+          questionMap: Array.isArray(item.assignment_question_map)
+            ? item.assignment_question_map
+            : null,
+          items: [],
+        });
+      }
+      map.get(key)!.items.push(item);
+    }
+    return Array.from(map.values());
+  }, [filteredQueue]);
+
+  const handleMapPastPaper = async (assignmentId: string, paperId: string) => {
+    setSavingMappingId(assignmentId);
+    try {
+      const res = await fetch(`/api/grading/assignment/${encodeURIComponent(assignmentId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paper_id: paperId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save paper mapping");
+
+      const chosen = savedPapers.find((p) => p.id === paperId);
+      toast.success(
+        "Past Paper Mapped",
+        `Linked to ${chosen?.paper_title || paperId}`
+      );
+      await fetchQueue();
+    } catch (err: unknown) {
+      toast.error(
+        "Mapping Failed",
+        err instanceof Error ? err.message : "Could not map past paper."
+      );
+    } finally {
+      setSavingMappingId(null);
+    }
+  };
+
+  const handleClearQuestionCache = async (assignmentId: string) => {
+    setSavingMappingId(assignmentId);
+    try {
+      const res = await fetch(`/api/grading/assignment/${encodeURIComponent(assignmentId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clear_cache: true }),
+      });
+      if (!res.ok) throw new Error("Failed to clear question cache");
+      toast.info("Cache Cleared", "Next graded submission will re-detect question origins.");
+      await fetchQueue();
+    } catch (err: unknown) {
+      toast.error("Error", err instanceof Error ? err.message : "Could not clear cache.");
+    } finally {
+      setSavingMappingId(null);
+    }
+  };
+
+  const handleGradeAllPending = async (group: AssignmentGroup) => {
+    if (group.type === "pastpaper" && !group.mappedPaperId) {
+      toast.error("Map Past Paper First", "Select a saved past paper for this assignment above.");
+      return;
+    }
+
+    const pendingCountInGroup = group.items.filter(
+      (i) => i.submission_status === "PENDING_GRADING"
+    ).length;
+    const chosenPaper = savedPapers.find((p) => p.id === group.mappedPaperId);
+    await startBatchGrading({
+      assignmentId: group.assignmentId,
+      assignmentTitle: group.title,
+      assignmentType: group.type,
+      hasQuestionCache: Boolean(group.questionMap && group.questionMap.length > 0),
+      totalPending: pendingCountInGroup,
+      paperTitle: chosenPaper?.paper_title || group.title,
+      onComplete: fetchQueue,
+    });
+  };
+
+  const handleGradeRow = async (item: QueueItem, group: AssignmentGroup) => {
+    if (group.type === "pastpaper" && !group.mappedPaperId) {
+      toast.error("Map Past Paper First", "Select a saved past paper for this assignment above.");
+      return;
+    }
+
+    const chosenPaper = savedPapers.find((p) => p.id === group.mappedPaperId);
+    await startSingleGrading({
+      submissionId: item.id,
+      studentName: item.student_name,
+      assignmentId: group.assignmentId,
+      assignmentTitle: group.title,
+      assignmentType: group.type,
+      hasQuestionCache: Boolean(group.questionMap && group.questionMap.length > 0),
+      paperTitle: chosenPaper?.paper_title || group.title,
+      onComplete: fetchQueue,
+    });
+  };
+
+  const pendingCount = queue.filter((i) => i.submission_status === "PENDING_GRADING").length;
+  const gradedCount = queue.filter(
+    (i) => i.submission_status === "AI_GRADED" || i.submission_status === "GRADED"
+  ).length;
+  const reviewedCount = queue.filter((i) => i.submission_status === "REVIEWED").length;
+
+  return (
+    <div className="space-y-8 animate-in fade-in duration-300">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-border/80">
+        <div>
+          <div className="flex items-center gap-2.5 mb-1 flex-wrap">
+            <span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse" />
+            <span className="text-[11px] font-extrabold uppercase tracking-widest text-primary">
+              AI Correction Studio
+            </span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+            Grading Queue
+          </h1>
+          <p className="text-sm text-muted mt-1">
+            Map past papers once per assignment, or let the engine detect &amp; cache question origins from the first submission for classified, quiz, and mock tasks.
+          </p>
+        </div>
+      </div>
+
+      {/* Search & Status Tabs */}
+      <div className="flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="relative max-w-sm w-full">
+          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-muted">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </span>
+          <input
+            type="text"
+            placeholder="Search student, candidate #, or assignment..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full h-10 pl-10 pr-4 rounded-full bg-surface border border-border text-xs text-foreground placeholder:text-muted/60 focus:border-secondary outline-hidden transition-all shadow-2xs"
+          />
+        </div>
+
+        <div className="flex items-center h-10 bg-surface border border-border rounded-full p-1 gap-1 shadow-2xs overflow-x-auto no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setStatusFilter("ALL")}
+            className={`h-full px-3.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              statusFilter === "ALL" ? "bg-secondary text-white" : "text-muted hover:text-foreground"
+            }`}
+          >
+            All ({queue.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("PENDING")}
+            className={`h-full px-3.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              statusFilter === "PENDING" ? "bg-amber-600 text-white" : "text-muted hover:text-foreground"
+            }`}
+          >
+            Pending ({pendingCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("GRADED")}
+            className={`h-full px-3.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              statusFilter === "GRADED" ? "bg-primary text-white" : "text-muted hover:text-foreground"
+            }`}
+          >
+            AI Graded ({gradedCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("REVIEWED")}
+            className={`h-full px-3.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              statusFilter === "REVIEWED" ? "bg-emerald-600 text-white" : "text-muted hover:text-foreground"
+            }`}
+          >
+            Reviewed ({reviewedCount})
+          </button>
+        </div>
+      </div>
+
+      {/* Grouped Assignment Queue */}
+      {isLoading ? (
+        <div className="flex flex-col items-center justify-center py-24">
+          <CatLoader size="lg" text="Loading grading queue..." />
+        </div>
+      ) : error ? (
+        <div className="p-6 rounded-3xl bg-destructive/10 border border-destructive/20 text-center">
+          <p className="text-sm font-bold text-destructive">{error}</p>
+          <button
+            type="button"
+            onClick={fetchQueue}
+            className="mt-3 px-4 py-1.5 rounded-full bg-secondary text-white text-xs font-bold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : assignmentGroups.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-20 px-6 text-center bg-surface rounded-4xl border border-dashed border-border/80">
+          <h3 className="text-lg font-extrabold text-foreground">Grading Queue is Empty</h3>
+          <p className="text-xs text-muted max-w-sm mt-1.5">
+            Student submissions will appear here grouped by assignment as soon as students upload via your dropzone links.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {assignmentGroups.map((group) => {
+            const isPastPaper = group.type === "pastpaper";
+            const pendingInGroup = group.items.filter(
+              (i) => i.submission_status === "PENDING_GRADING"
+            ).length;
+            const isBatchGrading = gradingAssignmentId === group.assignmentId;
+            const isSavingMap = savingMappingId === group.assignmentId;
+
+            return (
+              <div
+                key={group.assignmentId}
+                className="bg-surface rounded-3xl border border-border/80 shadow-2xs overflow-visible"
+              >
+                {/* Assignment Calibration Header */}
+                <div className="p-5 border-b border-border/70 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-surface-hover/40 rounded-t-3xl">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="px-2.5 py-0.5 rounded-full bg-secondary-light text-secondary text-[10px] font-extrabold uppercase tracking-wide">
+                        {group.cohortName}
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          group.type === "pastpaper"
+                            ? "bg-violet-500/15 text-violet-700 dark:text-violet-300"
+                            : group.type === "exam"
+                            ? "bg-primary/15 text-primary"
+                            : group.type === "quiz"
+                            ? "bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300"
+                            : "bg-sky-500/15 text-sky-700 dark:text-sky-300"
+                        }`}
+                      >
+                        {group.type === "pastpaper"
+                          ? "Past Paper"
+                          : group.type === "exam"
+                          ? "Mock Exam"
+                          : group.type === "quiz"
+                          ? "Quiz"
+                          : "Classified HW"}
+                      </span>
+                      <span className="text-[11px] font-mono text-muted">{group.code}</span>
+                    </div>
+                    <h2 className="text-base sm:text-lg font-extrabold text-foreground">
+                      {group.title}
+                    </h2>
+                  </div>
+
+                  {/* Mapping / Caching Control + Batch Grade */}
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    {isPastPaper ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <div className="min-w-[260px]">
+                          {paperOptions.length > 0 ? (
+                            <RoundedDropdown
+                              options={paperOptions}
+                              value={group.mappedPaperId || ""}
+                              placeholder="Map saved past paper..."
+                              onChange={(val) => handleMapPastPaper(group.assignmentId, val)}
+                              className="[&>button]:h-10 [&>button]:py-0 [&>button]:rounded-full [&>button]:text-xs"
+                            />
+                          ) : (
+                            <span className="text-xs text-amber-600 font-semibold">
+                              Start Python backend to map saved papers
+                            </span>
+                          )}
+                        </div>
+                        {group.mappedPaperId && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSolutionsTarget({
+                                paperId: group.mappedPaperId!,
+                                title: group.title,
+                              })
+                            }
+                            className="h-10 px-4 rounded-full bg-[#26192e] hover:bg-[#3a2846] text-white text-xs font-bold transition-all cursor-pointer shrink-0"
+                            title="Browse all worked-solution images for this paper"
+                          >
+                            Worked Solutions
+                          </button>
+                        )}
+                      </div>
+                    ) : group.questionMap && group.questionMap.length > 0 ? (
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <div className="px-3 py-1.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                          <span>
+                            Cached {group.questionMap.length} Q{group.questionMap.length > 1 ? "s" : ""}:{" "}
+                            {group.questionMap
+                              .map((q) => `${q.session} Q${q.question_number}`)
+                              .join(", ")}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isSavingMap}
+                          onClick={() => handleClearQuestionCache(group.assignmentId)}
+                          className="px-2.5 py-1.5 rounded-xl border border-border text-[10px] font-bold text-muted hover:text-foreground cursor-pointer"
+                        >
+                          Reset Cache
+                        </button>
+                      </div>
+                    ) : null}
+
+                    {pendingInGroup > 0 && (
+                      <button
+                        type="button"
+                        disabled={isBatchGrading || isSavingMap || (isPastPaper && !group.mappedPaperId)}
+                        onClick={() => handleGradeAllPending(group)}
+                        className="px-4 py-2 rounded-full bg-secondary hover:bg-[#1a1020] disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-2 shrink-0"
+                      >
+                        {isBatchGrading ? (
+                          <span className="flex items-center gap-1.5">
+                            <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                              <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
+                              <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                            </svg>
+                            Grading All...
+                          </span>
+                        ) : (
+                          <span>Grade All Pending ({pendingInGroup})</span>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Submissions Table for this Assignment */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-border/60 text-[10px] font-extrabold uppercase tracking-wider text-muted">
+                        <th className="py-2.5 px-5">Student</th>
+                        <th className="py-2.5 px-4">Submitted</th>
+                        <th className="py-2.5 px-4">Score</th>
+                        <th className="py-2.5 px-4">Status</th>
+                        <th className="py-2.5 px-5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border/50">
+                      {group.items.map((item) => {
+                        const isPending = item.submission_status === "PENDING_GRADING";
+                        const isRowGrading = gradingRowId === item.id;
+                        const effectiveScore =
+                          item.teacher_score_override !== null &&
+                          item.teacher_score_override !== undefined
+                            ? item.teacher_score_override
+                            : item.total_marks_awarded;
+
+                        return (
+                          <tr key={item.id} className="hover:bg-surface-hover/30 transition-colors">
+                            <td className="py-3 px-5">
+                              <p className="font-extrabold text-foreground">{item.student_name}</p>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                {item.candidate_number && (
+                                  <span className="text-[10px] font-mono text-muted">
+                                    #{item.candidate_number}
+                                  </span>
+                                )}
+                                {item.is_late && (
+                                  <span className="px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[9px] font-bold">
+                                    Late
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+
+                            <td className="py-3 px-4 text-muted">
+                              {new Date(item.created_at).toLocaleDateString(undefined, {
+                                month: "short",
+                                day: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </td>
+
+                            <td className="py-3 px-4">
+                              {isPending ? (
+                                <span className="text-muted font-semibold">
+                                  — / {item.total_marks_available}
+                                </span>
+                              ) : (
+                                <div>
+                                  <span className="font-extrabold text-foreground">
+                                    {effectiveScore} / {item.total_marks_available}
+                                  </span>
+                                  <span className="ml-1.5 text-[11px] font-bold text-primary">
+                                    ({item.percentage}) · {item.grade}
+                                  </span>
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="py-3 px-4">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                  isPending
+                                    ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                                    : item.submission_status === "REVIEWED"
+                                    ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
+                                    : "bg-primary/15 text-primary"
+                                }`}
+                              >
+                                {isPending
+                                  ? "Pending"
+                                  : item.submission_status === "REVIEWED"
+                                  ? "Reviewed"
+                                  : "AI Graded"}
+                              </span>
+                            </td>
+
+                            <td className="py-3 px-5 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleViewSourcePdf(item, group.title)}
+                                  className="px-3 py-1.5 rounded-full bg-surface-hover hover:bg-muted-light border border-border text-[11px] font-bold text-foreground transition-all cursor-pointer"
+                                  title="View original submitted PDF before or after grading"
+                                >
+                                  View PDF
+                                </button>
+                                {!isPending && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setReviewTarget({
+                                        submissionId: item.id,
+                                        studentName: item.student_name,
+                                        candidateNumber: item.candidate_number,
+                                        assignmentTitle: group.title,
+                                        totalAwarded: effectiveScore,
+                                        totalAvailable: item.total_marks_available,
+                                        percentage: item.percentage,
+                                        grade: item.grade,
+                                        teacherScoreOverride: item.teacher_score_override,
+                                        teacherFeedback: item.teacher_feedback,
+                                        reportData: item.report_data,
+                                      })
+                                    }
+                                    className="px-3.5 py-1.5 rounded-full bg-surface-hover hover:bg-muted-light border border-border text-[11px] font-bold text-foreground transition-all cursor-pointer"
+                                  >
+                                    View Report
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!!downloadingMarkedId}
+                                    onClick={() => handleMarkedPaperPdf(item, group.title)}
+                                    className="px-3.5 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 text-[11px] font-bold transition-all cursor-pointer"
+                                    title="Preview & download student paper annotated with red-ink marks & stamp"
+                                  >
+                                    {downloadingMarkedId === item.id ? "PDF..." : "Marked PDF"}
+                                  </button>
+                                  {(() => {
+                                    const rd = item.report_data || {};
+                                    const topNotes: string[] = Array.isArray(rd.manual_review_items)
+                                      ? rd.manual_review_items.map(String)
+                                      : [];
+                                    const qNotes: string[] = Array.isArray(rd.questions)
+                                      ? rd.questions.flatMap((q: any) =>
+                                          Array.isArray(q?.review_notes) ? q.review_notes.map(String) : []
+                                        )
+                                      : [];
+                                    const allNotes = Array.from(new Set([...topNotes, ...qNotes])).filter(Boolean);
+                                    const hasFlags = Boolean(rd.needs_manual_review) || allNotes.length > 0;
+                                    return (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setTeacherNotesTarget({
+                                            item,
+                                            assignmentTitle: group.title,
+                                            notes: allNotes,
+                                            needsReview: hasFlags,
+                                          })
+                                        }
+                                        className={`relative p-1.5 rounded-full border transition-all cursor-pointer ${
+                                          hasFlags
+                                            ? "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-700"
+                                            : "bg-surface-hover hover:bg-muted-light border-border text-muted"
+                                        }`}
+                                        title={
+                                          hasFlags
+                                            ? `Teacher verification required (${allNotes.length} note${allNotes.length === 1 ? "" : "s"})`
+                                            : "Teacher verification notes (none flagged)"
+                                        }
+                                      >
+                                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                          <path d="M9 18h6" />
+                                          <path d="M10 22h4" />
+                                          <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+                                        </svg>
+                                        {allNotes.length > 0 && (
+                                          <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-amber-600 text-white text-[9px] font-extrabold flex items-center justify-center">
+                                            {allNotes.length}
+                                          </span>
+                                        )}
+                                      </button>
+                                    );
+                                  })()}
+                                </>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={isRowGrading || isBatchGrading}
+                                  onClick={() => handleGradeRow(item, group)}
+                                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                    isPending
+                                      ? "bg-secondary hover:bg-[#1a1020] text-white shadow-xs"
+                                      : "bg-primary/10 hover:bg-primary/20 text-primary"
+                                  }`}
+                                >
+                                  {isRowGrading ? (
+                                    <span className="flex items-center gap-1.5">
+                                      <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                                        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
+                                        <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                                      </svg>
+                                      Grading...
+                                    </span>
+                                  ) : (
+                                    <span>{isPending ? "Grade" : "Re-grade"}</span>
+                                  )}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Diagnostic Report & Teacher Review Modal */}
+      {reviewTarget && (
+        <ReportReviewModal
+          isOpen={!!reviewTarget}
+          onClose={() => setReviewTarget(null)}
+          onSaved={fetchQueue}
+          submissionId={reviewTarget.submissionId}
+          studentName={reviewTarget.studentName}
+          candidateNumber={reviewTarget.candidateNumber}
+          assignmentTitle={reviewTarget.assignmentTitle}
+          totalAwarded={reviewTarget.totalAwarded}
+          totalAvailable={reviewTarget.totalAvailable}
+          percentage={reviewTarget.percentage}
+          grade={reviewTarget.grade}
+          teacherScoreOverride={reviewTarget.teacherScoreOverride}
+          teacherFeedback={reviewTarget.teacherFeedback}
+          reportData={reviewTarget.reportData}
+        />
+      )}
+
+      {/* Marked Paper PDF Preview Modal */}
+      <PdfPreviewModal
+        isOpen={pdfPreview.open}
+        onClose={closePdfPreview}
+        title={pdfPreview.title}
+        subtitle={pdfPreview.subtitle}
+        pdfUrl={pdfPreview.url}
+        fileName={pdfPreview.fileName}
+        isLoading={pdfPreview.loading}
+      />
+
+      {/* Worked Solutions Gallery Modal */}
+      <WorkedSolutionsModal
+        isOpen={!!solutionsTarget}
+        onClose={() => setSolutionsTarget(null)}
+        paperId={solutionsTarget?.paperId || null}
+        title={solutionsTarget?.title || ""}
+      />
+
+      {/* Teacher Verification & Notes Modal (Lamp Button) */}
+      {teacherNotesTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          onClick={() => setTeacherNotesTarget(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-3xl bg-white border border-border shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-[#26192e] text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-full bg-amber-400/20 text-amber-300 flex items-center justify-center">
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 18h6" />
+                    <path d="M10 22h4" />
+                    <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+                  </svg>
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold">Teacher Verification &amp; Notes</h3>
+                  <p className="text-[11px] text-white/75">
+                    {teacherNotesTarget.item.student_name} · {teacherNotesTarget.assignmentTitle}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTeacherNotesTarget(null)}
+                className="w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-white/80 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              {teacherNotesTarget.notes.length > 0 ? (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50/80 p-4 space-y-2">
+                  <p className="text-xs font-bold text-amber-900">
+                    Teacher verification required — independent AI reads of the handwriting disagreed on:
+                  </p>
+                  <ul className="space-y-1.5 text-xs text-amber-950 list-disc pl-4">
+                    {teacherNotesTarget.notes.map((note, idx) => (
+                      <li key={idx}>{note}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs text-emerald-900 font-medium">
+                  No handwriting disagreements or manual verification flags were raised for this submission.
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setTeacherNotesTarget(null)}
+                  className="px-4 py-2 rounded-full border border-border text-xs font-bold text-foreground hover:bg-surface-hover cursor-pointer"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const t = teacherNotesTarget;
+                    setTeacherNotesTarget(null);
+                    const eff =
+                      t.item.teacher_score_override !== null && t.item.teacher_score_override !== undefined
+                        ? t.item.teacher_score_override
+                        : t.item.total_marks_awarded;
+                    setReviewTarget({
+                      submissionId: t.item.id,
+                      studentName: t.item.student_name,
+                      candidateNumber: t.item.candidate_number,
+                      assignmentTitle: t.assignmentTitle,
+                      totalAwarded: eff,
+                      totalAvailable: t.item.total_marks_available,
+                      percentage: t.item.percentage,
+                      grade: t.item.grade,
+                      teacherScoreOverride: t.item.teacher_score_override,
+                      teacherFeedback: t.item.teacher_feedback,
+                      reportData: t.item.report_data,
+                    });
+                  }}
+                  className="px-4 py-2 rounded-full bg-[#26192e] text-white text-xs font-bold hover:opacity-90 cursor-pointer"
+                >
+                  Open Report &amp; Override
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,113 @@
+import { NextResponse } from "next/server";
+import { neon } from "@neondatabase/serverless";
+import type { SyllabusChapterDetail } from "@/lib/syllabusData";
+
+export async function GET(request: Request) {
+  try {
+    const dbUrl = process.env.DATABASE_URL;
+    if (!dbUrl) {
+      return NextResponse.json({ error: "DATABASE_URL is not configured." }, { status: 500 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const subjectParam = (searchParams.get("subject_code") || "").trim().toUpperCase();
+    if (!subjectParam) {
+      return NextResponse.json({ error: "subject_code is required." }, { status: 400 });
+    }
+
+    const sql = neon(dbUrl);
+
+    const [dbRows, subjectRows, paperRows] = await Promise.all([
+      sql.query(
+        "SELECT id, subject_code, chapter_number, chapter_title, topics, order_index FROM syllabus_chapters WHERE UPPER(subject_code) = $1 ORDER BY order_index ASC",
+        [subjectParam]
+      ) as unknown as Promise<
+        Array<{
+          id: string;
+          subject_code: string;
+          chapter_number: string;
+          chapter_title: string;
+          topics: Array<{
+            spec_ref?: string;
+            point?: string;
+            guidance?: string;
+            sow?: string | null;
+          }>;
+          order_index: number;
+        }>
+      >,
+      sql.query(
+        "SELECT code, name, board, qualification, total_marks, duration_minutes, description FROM curriculum_subjects WHERE UPPER(code) = $1 LIMIT 1",
+        [subjectParam]
+      ).catch(() => []) as Promise<Array<Record<string, unknown>>>,
+      sql.query(
+        "SELECT subject_title, board, qualification, total_marks, duration_minutes FROM exam_papers WHERE UPPER(unit_code) = $1 OR UPPER(subject_code) = $1 LIMIT 1",
+        [subjectParam]
+      ).catch(() => []) as Promise<Array<Record<string, unknown>>>,
+    ]);
+
+    const chapters: SyllabusChapterDetail[] = dbRows.map((row) => {
+      const dbTopics = Array.isArray(row.topics) ? row.topics : [];
+      const subtopics = dbTopics
+        .map((t) =>
+          t.spec_ref && t.point
+            ? `${t.spec_ref} — ${t.point}`
+            : t.point || t.spec_ref || ""
+        )
+        .filter(Boolean);
+      const specReferences = dbTopics.map((t) => t.spec_ref || "").filter(Boolean);
+      const learningObjectives = dbTopics
+        .map((t) => (t.guidance ? `${t.point}: ${t.guidance}` : t.point || ""))
+        .filter(Boolean);
+      const subUnits = dbTopics.map((t, idx) => ({
+        code: t.spec_ref || `${row.chapter_number}.${idx + 1}`,
+        title: t.point || t.spec_ref || `Topic ${idx + 1}`,
+        hours: 0,
+        specRefs: t.spec_ref ? [t.spec_ref] : [],
+        objectives: t.guidance ? [t.guidance] : [],
+      }));
+      const summaryPoints = dbTopics
+        .map((t) => t.point || "")
+        .filter(Boolean)
+        .slice(0, 3)
+        .join("; ");
+
+      return {
+        id: row.id,
+        subjectCode: row.subject_code,
+        chapterNumber: row.chapter_number,
+        title: row.chapter_title,
+        description: summaryPoints || `Official specification unit for ${row.chapter_title}.`,
+        subtopics,
+        specReferences,
+        keywords: [],
+        learningObjectives,
+        teachingNotes: [],
+        examinerTips: [],
+        subUnits,
+      };
+    });
+
+    const sub = subjectRows[0];
+    const pap = paperRows[0];
+    const subjectInfo = {
+      name: String(sub?.name || pap?.subject_title || subjectParam),
+      board: String(sub?.board || pap?.board || "Edexcel / Cambridge"),
+      qualification: String(sub?.qualification || pap?.qualification || "Official Specification"),
+      totalMarks: Number(sub?.total_marks ?? pap?.total_marks ?? 75),
+      durationMinutes: Number(sub?.duration_minutes ?? pap?.duration_minutes ?? 90),
+      description: String(
+        sub?.description || `Syllabus units and topic specifications for ${subjectParam}.`
+      ),
+    };
+
+    return NextResponse.json({
+      subject_code: subjectParam,
+      subject: subjectInfo,
+      chapters,
+    });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to load syllabus chapters.";
+    return NextResponse.json({ error: message }, { status: 500 });
+  }
+}

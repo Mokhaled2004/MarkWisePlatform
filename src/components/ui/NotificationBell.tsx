@@ -1,0 +1,221 @@
+"use client";
+
+import React, { useState, useRef, useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
+import { useNotifications, StoredNotification, NotificationType } from "@/lib/context/NotificationContext";
+
+function getNotificationMedallion(type: NotificationType) {
+  switch (type) {
+    case "success":
+      return (
+        <div className="w-8 h-8 rounded-full bg-purple-50 border border-purple-200/80 text-purple-700 flex items-center justify-center shrink-0">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+      );
+    case "reminder":
+    case "warning":
+      return (
+        <div className="w-8 h-8 rounded-full bg-amber-50 border border-amber-200/80 text-amber-600 flex items-center justify-center shrink-0">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+      );
+    case "error":
+      return (
+        <div className="w-8 h-8 rounded-full bg-rose-50 border border-rose-200/80 text-rose-600 flex items-center justify-center shrink-0">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+      );
+    case "info":
+    default:
+      return (
+        <div className="w-8 h-8 rounded-full bg-blue-50 border border-blue-200/80 text-blue-600 flex items-center justify-center shrink-0">
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+          </svg>
+        </div>
+      );
+  }
+}
+
+function formatRelativeTime(dateString: string) {
+  try {
+    const diffMs = Date.now() - new Date(dateString).getTime();
+    const diffSec = Math.floor(diffMs / 1000);
+    const diffMin = Math.floor(diffSec / 60);
+    const diffHours = Math.floor(diffMin / 60);
+    const diffDays = Math.floor(diffHours / 24);
+
+    if (diffSec < 60) return "Just now";
+    if (diffMin < 60) return `${diffMin}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    return `${diffDays}d ago`;
+  } catch {
+    return "";
+  }
+}
+
+export function NotificationBell() {
+  const pathname = usePathname();
+  const {
+    notifications,
+    unreadCount,
+    markAsRead,
+    markAllAsRead,
+    deleteNotification,
+  } = useNotifications();
+
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Close on outside click
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  if (!pathname?.startsWith("/dashboard")) {
+    return null;
+  }
+
+  return (
+    <div ref={containerRef} className="fixed top-6 right-6 z-40">
+      
+      {/* Floating Bell Trigger Button (Matches the User's Screenshot) */}
+      <button
+        onClick={() => setIsOpen(!isOpen)}
+        className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-white dark:bg-[#1E1424] hover:bg-neutral-50 dark:hover:bg-[#2A1D33] border border-black/[0.08] dark:border-white/[0.1] shadow-[0_8px_25px_rgba(0,0,0,0.08)] hover:shadow-xl flex items-center justify-center transition-all cursor-pointer active:scale-95 group"
+        aria-label="Toggle notifications"
+      >
+        <svg
+          className="w-5 h-5 text-[#26192E] dark:text-neutral-200 group-hover:scale-105 transition-transform"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth={1.8}
+            d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
+          />
+        </svg>
+
+        {/* Red Unread Count Badge */}
+        {unreadCount > 0 && (
+          <span className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-[#FF3B30] text-white font-extrabold text-[10px] flex items-center justify-center shadow-md ring-2 ring-white dark:ring-[#1E1424]">
+            {unreadCount > 9 ? "9+" : unreadCount}
+          </span>
+        )}
+      </button>
+
+      {/* Floating Notification Popover Drawer (Opens downward from top-right) */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -10, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10, scale: 0.95 }}
+            transition={{ type: "spring", duration: 0.25 }}
+            className="absolute top-14 right-0 w-84 sm:w-96 rounded-3xl bg-surface/98 backdrop-blur-md border border-border shadow-2xl overflow-hidden p-4 space-y-3 z-50 max-h-[75vh] flex flex-col"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-border/80 px-1">
+              <div>
+                <h3 className="text-sm font-black text-foreground tracking-tight">
+                  Notifications
+                </h3>
+                <p className="text-[11px] text-muted">
+                  {unreadCount > 0 ? `${unreadCount} unread updates` : "All caught up"}
+                </p>
+              </div>
+
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={markAllAsRead}
+                  className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                >
+                  Mark all read
+                </button>
+              )}
+            </div>
+
+            {/* Notification List */}
+            <div className="overflow-y-auto no-scrollbar flex-1 space-y-2 pr-0.5">
+              {notifications.length === 0 ? (
+                <div className="py-10 text-center text-muted">
+                  <div className="w-10 h-10 rounded-full bg-surface-hover text-muted mx-auto flex items-center justify-center mb-2">
+                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M5 13l4 4L19 7" />
+                    </svg>
+                  </div>
+                  <p className="text-xs font-bold text-foreground">No notifications</p>
+                  <p className="text-[11px] text-muted mt-0.5">New updates and submissions will appear here.</p>
+                </div>
+              ) : (
+                notifications.map((n: StoredNotification) => (
+                  <div
+                    key={n.id}
+                    onClick={() => {
+                      if (!n.is_read) markAsRead(n.id);
+                    }}
+                    className={`group relative p-3 rounded-2xl border transition-all flex items-start gap-3 cursor-pointer ${
+                      n.is_read
+                        ? "bg-surface hover:bg-surface-hover/70 border-border/60"
+                        : "bg-secondary-light/40 hover:bg-secondary-light/70 border-secondary/20 shadow-2xs"
+                    }`}
+                  >
+                    {/* Left Medallion */}
+                    {getNotificationMedallion(n.type)}
+
+                    {/* Content */}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`text-xs font-black truncate ${n.is_read ? "text-foreground" : "text-foreground"}`}>
+                          {n.title}
+                        </span>
+                        <span className="text-[10px] text-muted shrink-0 font-medium">
+                          {formatRelativeTime(n.created_at)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted mt-0.5 line-clamp-2 leading-relaxed">
+                        {n.message}
+                      </p>
+                    </div>
+
+                    {/* Delete action on hover */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteNotification(n.id);
+                      }}
+                      className="opacity-0 group-hover:opacity-100 p-1 rounded-full hover:bg-surface-hover text-muted hover:text-destructive transition-all shrink-0 cursor-pointer"
+                      title="Clear"
+                    >
+                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

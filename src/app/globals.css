@@ -1,0 +1,263 @@
+@font-face {
+  font-family: 'Archivo Black';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/archivo-black-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Caveat';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/caveat-700.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Kalam';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/kalam-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Kalam';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/kalam-700.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Patrick Hand';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/patrick-hand-400.woff2') format('woff2');
+}
+
+@import "tailwindcss";
+
+:root {
+  /* ========================================================
+     60-30-10 LIGHT PALETTE (CSS VARIABLES)
+     Pebble Silk (60%), Eclipse Plum (30%), Amber Flare (10%)
+     ======================================================== */
+
+  /* 60% Light Background Canvas */
+  --background: #fbf9f5;          /* Pebble Silk Light Canvas */
+  --foreground: #26192e;          /* Eclipse Plum dark text */
+  --muted: #716578;               /* Medium plum slate */
+  --muted-light: #f2ede4;         /* Soft light card tint */
+
+  /* Surfaces & Cards */
+  --surface: #ffffff;             /* Crisp white card background */
+  --surface-hover: #faf8f4;
+  --border: #ebe3d7;              /* Soft warm border */
+
+  /* 30% Structure - Eclipse Plum */
+  --secondary: #26192e;           /* Deep Velvet Plum */
+  --secondary-hover: #1c1122;
+  --secondary-light: #f5f0f7;
+  --secondary-foreground: #ffffff;
+
+  /* 10% Glowing Pop - Amber Flare (#FF8C12) */
+  --primary: #ff8c12;             /* Amber Flare Glowing Orange */
+  --primary-hover: #ea7a05;
+  --primary-light: #fff7ed;
+  --primary-foreground: #ffffff;
+
+  /* Status Colors */
+  --success: #10b981;
+  --success-light: #ecfdf5;
+  --warning: #ff8c12;
+  --warning-light: #fff7ed;
+  --destructive: #ef4444;
+  --destructive-light: #fef2f2;
+
+  /* ========================================================
+     ANDERSON GROTESK TYPOGRAPHY (SYSTEM-WIDE)
+     ======================================================== */
+  --font-sans: var(--font-anderson), system-ui, -apple-system, sans-serif;
+  --font-title: var(--font-anderson), system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+html[data-theme="violet"] {
+  --background: #f5f2ff;
+  --foreground: #231447;
+  --muted: #6c5d91;
+  --muted-light: #ebe4fc;
+  --surface: #ffffff;
+  --surface-hover: #f9f7ff;
+  --border: #dfd6f7;
+  --secondary: #5b21b6;
+  --secondary-hover: #4c1d95;
+  --secondary-light: #efe9fe;
+  --secondary-foreground: #ffffff;
+  --primary: #8b5cf6;
+  --primary-hover: #7c3aed;
+  --primary-light: #ede9fe;
+}
+
+html[data-theme="mint"] {
+  --background: #f0fdf8;
+  --foreground: #0c3326;
+  --muted: #4b7466;
+  --muted-light: #dcf7ec;
+  --surface: #ffffff;
+  --surface-hover: #f5fcf9;
+  --border: #ccebe0;
+  --secondary: #047857;
+  --secondary-hover: #065f46;
+  --secondary-light: #e3f9f0;
+  --secondary-foreground: #ffffff;
+  --primary: #10b981;
+  --primary-hover: #059669;
+  --primary-light: #d1fae5;
+}
+
+@theme inline {
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-light: var(--primary-light);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-light: var(--secondary-light);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-light: var(--muted-light);
+
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border);
+
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-destructive: var(--destructive);
+
+  --font-sans: var(--font-sans);
+  --font-title: var(--font-title);
+  --font-mono: var(--font-mono);
+}
+
+body {
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ========================================================
+   CUSTOMIZED DARK SYSTEM SCROLLBAR (ECLIPSE PLUM & AMBER)
+   ======================================================== */
+@supports not selector(::-webkit-scrollbar) {
+  html,
+  body,
+  main {
+    scrollbar-width: thin;
+    scrollbar-color: #26192e transparent;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-button,
+::-webkit-scrollbar-button:single-button,
+::-webkit-scrollbar-button:start:decrement,
+::-webkit-scrollbar-button:end:increment {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(38, 25, 46, 0.04);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #26192e 0%, #1c1122 100%);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #3a2647 0%, #26192e 100%);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:active {
+  background: #ff8c12;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* ========================================================
+   HIDE SCROLLBAR UTILITY & CLEAN SCROLLING
+   ======================================================== */
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* Dedicated Thin Scrollbar Utility (if explicitly needed) */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #d1c7bd transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: #d1c7bd;
+  border-radius: 9999px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #b5a99d;
+}
+
+
+/* View Transitions API support for animated theme switching */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}

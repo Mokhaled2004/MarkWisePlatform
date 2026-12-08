@@ -1,0 +1,28 @@
+import { NextResponse } from "next/server";
+import { neon } from "@neondatabase/serverless";
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const subjectFilter = searchParams.get("subject_code")?.trim().toUpperCase() || "";
+
+  const matchesSubject = (paperSubject?: string) => {
+    if (!subjectFilter) return true;
+    const pSub = (paperSubject || "").trim().toUpperCase();
+    return pSub === subjectFilter || subjectFilter.includes(pSub) || pSub.includes(subjectFilter);
+  };
+
+  try {
+    const dbUrl = process.env.DATABASE_URL;
+    if (!dbUrl) {
+      return NextResponse.json({ papers: [], connected: false, error: "DATABASE_URL is not configured." }, { status: 500 });
+    }
+    const sql = neon(dbUrl);
+    const rows = await sql.query(
+      "SELECT id, board, qualification, subject_code, subject_title, paper_number, session, variant, year, total_marks, duration_minutes, status FROM exam_papers ORDER BY year DESC, session DESC"
+    );
+    const papers = rows.filter((p: any) => matchesSubject(p.subject_code));
+    return NextResponse.json({ papers, connected: true, source: "neon_db" });
+  } catch {
+    return NextResponse.json({ papers: [], connected: false });
+  }
+}
