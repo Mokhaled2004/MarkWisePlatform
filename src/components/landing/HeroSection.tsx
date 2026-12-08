@@ -77,10 +77,10 @@ export function HeroSection() {
         />
       </div>
 
-      {/* Subtle readability gradient at top (for merged header) and bottom-left (for hero copy) */}
+      {/* Readability gradient — fades hero down to transparent at the very bottom so the seam div can melt into the light canvas */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-b from-[#120d16]/70 via-transparent to-[#120d16]/85"
+        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-b from-[#120d16]/70 via-transparent to-[#120d16]"
       />
 
       {/* Foreground Content (Bottom-Left) */}

@@ -261,3 +261,15 @@ body {
   animation: none;
   mix-blend-mode: normal;
 }
+
+/* ========================================================
+   LANDING — infinite subject marquee
+   ======================================================== */
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}

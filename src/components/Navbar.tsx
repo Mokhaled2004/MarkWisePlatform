@@ -16,8 +16,17 @@ export default function Navbar({ transparentOverHero = false }: { transparentOve
   const { user, logout, isTeacher, role } = useAuth();
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
 
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Switch to a solid surface once the user scrolls past the dark hero
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 48);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     // Close dropdown on click outside
@@ -48,16 +57,18 @@ export default function Navbar({ transparentOverHero = false }: { transparentOve
     logout();
   };
 
+  const overDark = transparentOverHero && !scrolled;
+
   const displayName = user ? (user.full_name || "User") : "";
   const initial = displayName.charAt(0).toUpperCase() || "M";
 
   return (
     <>
       <nav
-        className={`z-40 w-full transition-all ${
-          transparentOverHero
-            ? "fixed top-0 left-0 right-0 bg-gradient-to-b from-[#120d16]/75 to-transparent"
-            : "sticky top-0 bg-background/90 backdrop-blur-md"
+        className={`z-40 w-full fixed top-0 left-0 right-0 transition-all duration-300 ${
+          transparentOverHero && !scrolled
+            ? "bg-gradient-to-b from-[#120d16]/75 to-transparent"
+            : "bg-background/90 backdrop-blur-md border-b border-border/70 shadow-xs"
         }`}
       >
         <div className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-14">
@@ -72,13 +83,13 @@ export default function Navbar({ transparentOverHero = false }: { transparentOve
                   width={42}
                   height={42}
                   style={{ width: "auto", height: "auto" }}
-                  className={`object-contain ${transparentOverHero ? "invert brightness-200" : ""}`}
+                  className={`object-contain ${overDark ? "invert brightness-200" : ""}`}
                   priority
                 />
               </div>
               <span
                 className={`font-extrabold text-2xl tracking-tight font-title ${
-                  transparentOverHero ? "text-white" : "text-foreground"
+                  overDark ? "text-white" : "text-foreground"
                 }`}
               >
                 MarkWise
@@ -92,7 +103,7 @@ export default function Navbar({ transparentOverHero = false }: { transparentOve
                   key={link.href}
                   href={link.href}
                   className={`text-sm font-semibold transition-colors ${
-                    transparentOverHero
+                    overDark
                       ? "text-white/75 hover:text-white"
                       : "text-muted hover:text-foreground"
                   }`}
@@ -199,7 +210,11 @@ export default function Navbar({ transparentOverHero = false }: { transparentOve
             <div className="md:hidden flex items-center">
               <button
                 onClick={() => setMobileDrawerOpen(true)}
-                className="p-2 rounded-xl text-foreground hover:bg-surface transition-colors cursor-pointer"
+                className={`p-2 rounded-xl transition-colors cursor-pointer ${
+                  overDark
+                    ? "text-white hover:bg-white/10"
+                    : "text-foreground hover:bg-surface"
+                }`}
                 aria-label="Open Navigation Menu"
               >
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
