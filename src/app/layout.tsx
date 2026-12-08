@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/lib/context/AuthContext";
@@ -69,17 +70,19 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${andersonGrotesk.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
-        <ThemeProvider>
-          <AuthProvider>
-            <CohortProvider>
-              <NotificationProvider>
-                {children}
-                <ToastContainer />
-                <NotificationBell />
-              </NotificationProvider>
-            </CohortProvider>
-          </AuthProvider>
-        </ThemeProvider>
+        <Suspense fallback={null}>
+          <ThemeProvider>
+            <AuthProvider>
+              <CohortProvider>
+                <NotificationProvider>
+                  {children}
+                  <ToastContainer />
+                  <NotificationBell />
+                </NotificationProvider>
+              </CohortProvider>
+            </AuthProvider>
+          </ThemeProvider>
+        </Suspense>
       </body>
     </html>
   );
