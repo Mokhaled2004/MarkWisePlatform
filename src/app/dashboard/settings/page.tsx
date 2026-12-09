@@ -189,7 +189,7 @@ export default function SettingsPage() {
           Profile &amp; Avatar Settings
         </h1>
         <p className="text-sm text-muted mt-1">
-          Choose a default avatar, upload your own photo, or update your name and password.
+          Choose a saved avatar or update your name and password.
         </p>
       </div>
 
@@ -217,7 +217,7 @@ export default function SettingsPage() {
                 <div>
                   <h2 className="text-base font-extrabold text-foreground">Your Avatar</h2>
                   <p className="text-xs text-muted">
-                    Pick from saved avatars or upload your own photo.
+                    Pick from saved avatars or use your initials.
                   </p>
                 </div>
               </div>

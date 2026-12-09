@@ -5,8 +5,8 @@ import { motion } from "framer-motion";
 const STEPS = [
   {
     number: "01",
-    title: "Upload paper & mark scheme",
-    body: "Create an assignment, attach the exam paper, the official mark scheme, and your syllabus chapters. Students get a simple join code.",
+    title: "Pick a paper & publish",
+    body: "Create an assignment from pre-loaded official past papers, mark schemes, and syllabus chapters. Students get a simple join code.",
   },
   {
     number: "02",
