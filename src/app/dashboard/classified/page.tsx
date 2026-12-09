@@ -445,7 +445,7 @@ export default function ClassifiedPage() {
                     <div className="mt-3 pt-2.5 border-t border-border/50 flex flex-wrap gap-1.5">
                       {item.paper_id && (
                         <a
-                          href={`/api/grading/papers/${encodeURIComponent(item.paper_id)}/qp`}
+                          href={`/api/grading/papers/qp?paper_id=${encodeURIComponent(item.paper_id)}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-hover hover:bg-muted-light border border-border text-[10px] font-bold text-foreground transition-colors"
