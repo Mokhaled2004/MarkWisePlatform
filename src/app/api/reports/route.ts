@@ -79,7 +79,17 @@ export async function GET(request: Request) {
         .orderBy(desc(studentSubmissions.created_at));
     });
 
-    return NextResponse.json({ reports: rows });
+    // Hide INCOMPLETE (failed AI run) reports from students & parents
+    const visibleRows =
+      userRole === "student" || userRole === "parent"
+        ? rows.filter((r: any) => {
+            const g = String(r.grade || "").trim().toUpperCase();
+            const rd = r.report_data && typeof r.report_data === "object" ? (r.report_data as any) : null;
+            return g !== "INCOMPLETE" && !rd?.is_incomplete;
+          })
+        : rows;
+
+    return NextResponse.json({ reports: visibleRows });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to load reports.";
     return NextResponse.json({ error: message }, { status: 500 });

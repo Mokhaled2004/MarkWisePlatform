@@ -315,6 +315,31 @@ export default function ReportsPage() {
     [filteredReports]
   );
 
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+
+  const handleSingleApprove = async (id: string) => {
+    setApprovingId(id);
+    try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const res = await fetch("/api/reports", {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ action: "bulk_approve", ids: [id] }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Approve failed");
+      toast.success("Approved", "Report marked as Reviewed.");
+      fetchReports();
+    } catch (err: unknown) {
+      toast.error("Approve Failed", err instanceof Error ? err.message : "Could not approve report.");
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
   const handleBulkApprove = async () => {
     if (unreviewedIds.length === 0) return;
     setIsBulkApproving(true);
@@ -605,6 +630,17 @@ export default function ReportsPage() {
 
                       <td className="py-3.5 px-5 text-right">
                         <div className="flex items-center justify-end gap-2">
+                          {!isReadOnly && item.submission_status !== "REVIEWED" && (
+                            <button
+                              type="button"
+                              disabled={approvingId === item.id || isBulkApproving}
+                              onClick={() => handleSingleApprove(item.id)}
+                              className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold shadow-xs transition-all cursor-pointer flex items-center gap-1"
+                              title="Fast approve this student's report"
+                            >
+                              {approvingId === item.id ? "..." : "✓ Approve"}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setViewTarget(item)}
