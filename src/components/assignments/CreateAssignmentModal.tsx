@@ -52,6 +52,9 @@ export function CreateAssignmentModal({
     }>
   >([]);
   const [selectedPaperId, setSelectedPaperId] = useState<string>("");
+  const [paperPickerOpen, setPaperPickerOpen] = useState(false);
+  const [filterSessions, setFilterSessions] = useState<string[]>([]);
+  const [filterYears, setFilterYears] = useState<number[]>([]);
   const [loadingPapers, setLoadingPapers] = useState<boolean>(false);
 
   const [title, setTitle] = useState("");
@@ -155,7 +158,29 @@ export function CreateAssignmentModal({
     };
   }, [isOpen, isExam, subType, currentCohort?.subject_code]);
 
-  const savedPaperOptions: DropdownOption[] = savedPapers.map((p: any) => {
+  const normalizeSessionBucket = (s?: string) => {
+    const low = String(s || "").toLowerCase();
+    if (low.includes("jan")) return "Jan";
+    if (low.includes("oct") || low.includes("nov")) return "Oct/Nov";
+    if (low.includes("may") || low.includes("jun")) return "May/June";
+    return s || "Other";
+  };
+
+  const availableSessions = Array.from(
+    new Set(savedPapers.map((p: any) => normalizeSessionBucket(p.session)))
+  );
+  const availableYears = Array.from(
+    new Set(savedPapers.map((p: any) => Number(p.year)).filter((y) => Number.isFinite(y) && y > 0))
+  ).sort((a, b) => b - a);
+
+  const filteredSavedPapers = savedPapers.filter((p: any) => {
+    const sessOk =
+      filterSessions.length === 0 || filterSessions.includes(normalizeSessionBucket(p.session));
+    const yrOk = filterYears.length === 0 || filterYears.includes(Number(p.year));
+    return sessOk && yrOk;
+  });
+
+  const savedPaperOptions: DropdownOption[] = filteredSavedPapers.map((p: any) => {
     const code = p.unit_code || p.subject_code;
     const varStr = p.variant ? ` · Variant ${p.variant}` : "";
     return {
@@ -166,8 +191,34 @@ export function CreateAssignmentModal({
     };
   });
 
+  const selectedPaperOption = savedPapers
+    .map((p: any) => {
+      const code = p.unit_code || p.subject_code;
+      const varStr = p.variant ? ` · Variant ${p.variant}` : "";
+      return {
+        value: p.id,
+        label:
+          p.paper_title ||
+          `${code} ${p.session} ${p.year} (Paper ${p.paper_number || 1}${varStr}) — ${p.total_marks} pts`,
+      };
+    })
+    .find((o) => o.value === selectedPaperId);
+
+  const toggleSessionFilter = (sess: string) => {
+    setFilterSessions((prev) =>
+      prev.includes(sess) ? prev.filter((s) => s !== sess) : [...prev, sess]
+    );
+  };
+
+  const toggleYearFilter = (yr: number) => {
+    setFilterYears((prev) =>
+      prev.includes(yr) ? prev.filter((y) => y !== yr) : [...prev, yr]
+    );
+  };
+
   const handleSelectSavedPaper = (paperId: string) => {
     setSelectedPaperId(paperId);
+    setPaperPickerOpen(false);
     const chosen: any = savedPapers.find((p) => p.id === paperId);
     if (chosen) {
       const code = chosen.unit_code || chosen.subject_code;
@@ -436,13 +487,129 @@ export function CreateAssignmentModal({
                     <div className="px-4 py-2.5 rounded-2xl bg-surface-hover border border-border flex items-center">
                       <CatLoader inline size="sm" text="Loading saved past papers..." />
                     </div>
-                  ) : savedPaperOptions.length > 0 ? (
-                    <RoundedDropdown
-                      options={savedPaperOptions}
-                      value={selectedPaperId}
-                      placeholder="Choose a saved past paper from DB..."
-                      onChange={handleSelectSavedPaper}
-                    />
+                  ) : savedPapers.length > 0 ? (
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setPaperPickerOpen((o) => !o)}
+                        className="w-full px-4 py-2.5 rounded-2xl bg-surface-hover border border-border text-sm font-bold text-foreground flex items-center justify-between gap-2 hover:border-primary/40 transition-colors cursor-pointer"
+                      >
+                        <span className={selectedPaperOption ? "truncate text-foreground" : "truncate text-muted font-medium"}>
+                          {selectedPaperOption ? selectedPaperOption.label : "Choose a saved past paper from DB..."}
+                        </span>
+                        <svg
+                          className={`w-4 h-4 text-muted shrink-0 transition-transform ${paperPickerOpen ? "rotate-180" : ""}`}
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
+                        >
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                        </svg>
+                      </button>
+
+                      {paperPickerOpen && (
+                        <div className="mt-2 rounded-2xl bg-surface border border-border shadow-xl p-3 space-y-2.5 z-30">
+                          {/* Session & Year Filters inside the same container */}
+                          <div className="space-y-2 pb-2.5 border-b border-border/70">
+                            {availableSessions.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted mr-1">
+                                  Session:
+                                </span>
+                                {availableSessions.map((sess) => {
+                                  const checked = filterSessions.includes(sess);
+                                  return (
+                                    <label
+                                      key={sess}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-colors ${
+                                        checked
+                                          ? "bg-secondary text-white border-secondary"
+                                          : "bg-surface-hover text-foreground border-border hover:border-secondary/40"
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => toggleSessionFilter(sess)}
+                                        className="accent-primary w-3 h-3"
+                                      />
+                                      <span>{sess}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            {availableYears.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted mr-1">
+                                  Year:
+                                </span>
+                                {availableYears.map((yr) => {
+                                  const checked = filterYears.includes(yr);
+                                  return (
+                                    <label
+                                      key={yr}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-colors ${
+                                        checked
+                                          ? "bg-primary text-white border-primary"
+                                          : "bg-surface-hover text-foreground border-border hover:border-primary/40"
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => toggleYearFilter(yr)}
+                                        className="accent-secondary w-3 h-3"
+                                      />
+                                      <span>{yr}</span>
+                                    </label>
+                                  );
+                                })}
+                                {(filterSessions.length > 0 || filterYears.length > 0) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setFilterSessions([]);
+                                      setFilterYears([]);
+                                    }}
+                                    className="ml-auto text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                                  >
+                                    Clear
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Filtered Paper List */}
+                          <div className="max-h-52 overflow-y-auto space-y-1 pr-0.5">
+                            {savedPaperOptions.length > 0 ? (
+                              savedPaperOptions.map((opt) => {
+                                const isSel = opt.value === selectedPaperId;
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() => handleSelectSavedPaper(opt.value)}
+                                    className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                                      isSel
+                                        ? "bg-secondary text-white"
+                                        : "text-foreground hover:bg-surface-hover"
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })
+                            ) : (
+                              <p className="text-xs text-muted text-center py-3">
+                                No papers match the selected session/year filters.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   ) : (
                     <div className="px-4 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 font-medium">
                       No ingested past papers found for {currentCohort?.subject_code || "this subject"}. You can still create it and map later in Grading Queue.
