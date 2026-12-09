@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     }
     const sql = neon(dbUrl);
     const rows = await sql.query(
-      "SELECT id, board, qualification, subject_code, unit_code, subject_title, paper_number, session, variant, year, total_marks, duration_minutes, status FROM exam_papers ORDER BY year DESC, session DESC"
+      "SELECT id, board, qualification, subject_code, unit_code, subject_title, paper_number, session, variant, year, total_marks, duration_minutes, status FROM exam_papers WHERE UPPER(COALESCE(status, '')) = 'PUBLISHED' ORDER BY year DESC, session DESC"
     );
     const papers = rows.filter((p: any) => matchesSubject(p.subject_code) || matchesSubject(p.unit_code));
     return NextResponse.json({ papers, connected: true, source: "neon_db" });

@@ -285,12 +285,16 @@ export default function GradingQueuePage() {
 
   const paperOptions: DropdownOption[] = useMemo(
     () =>
-      savedPapers.map((p) => ({
-        value: p.id,
-        label:
-          p.paper_title ||
-          `${p.subject_code} ${p.session} ${p.year} (Paper ${p.paper_number || 1})`,
-      })),
+      savedPapers.map((p: any) => {
+        const code = p.unit_code || p.subject_code;
+        const varStr = p.variant ? ` · Variant ${p.variant}` : "";
+        return {
+          value: p.id,
+          label:
+            p.paper_title ||
+            `${code} ${p.session} ${p.year} (Paper ${p.paper_number || 1}${varStr})`,
+        };
+      }),
     [savedPapers]
   );
 

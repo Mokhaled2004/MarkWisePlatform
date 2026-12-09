@@ -155,20 +155,25 @@ export function CreateAssignmentModal({
     };
   }, [isOpen, isExam, subType, currentCohort?.subject_code]);
 
-  const savedPaperOptions: DropdownOption[] = savedPapers.map((p) => ({
-    value: p.id,
-    label:
-      p.paper_title ||
-      `${p.subject_code} ${p.session} ${p.year} (Paper ${p.paper_number || 1}) — ${p.total_marks} pts`,
-  }));
+  const savedPaperOptions: DropdownOption[] = savedPapers.map((p: any) => {
+    const code = p.unit_code || p.subject_code;
+    const varStr = p.variant ? ` · Variant ${p.variant}` : "";
+    return {
+      value: p.id,
+      label:
+        p.paper_title ||
+        `${code} ${p.session} ${p.year} (Paper ${p.paper_number || 1}${varStr}) — ${p.total_marks} pts`,
+    };
+  });
 
   const handleSelectSavedPaper = (paperId: string) => {
     setSelectedPaperId(paperId);
-    const chosen = savedPapers.find((p) => p.id === paperId);
+    const chosen: any = savedPapers.find((p) => p.id === paperId);
     if (chosen) {
+      const varStr = chosen.variant ? ` Variant ${chosen.variant}` : "";
       const displayTitle =
         chosen.paper_title ||
-        `${chosen.subject_title || chosen.subject_code} (${chosen.session} ${chosen.year})`;
+        `${chosen.subject_title || chosen.unit_code || chosen.subject_code} (${chosen.session} ${chosen.year}${varStr})`;
       setTitle(displayTitle);
       if (chosen.total_marks) {
         setTotalMarks(String(chosen.total_marks));
