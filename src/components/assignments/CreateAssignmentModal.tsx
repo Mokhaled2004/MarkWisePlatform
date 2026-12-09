@@ -170,10 +170,9 @@ export function CreateAssignmentModal({
     setSelectedPaperId(paperId);
     const chosen: any = savedPapers.find((p) => p.id === paperId);
     if (chosen) {
+      const code = chosen.unit_code || chosen.subject_code;
       const varStr = chosen.variant ? ` Variant ${chosen.variant}` : "";
-      const displayTitle =
-        chosen.paper_title ||
-        `${chosen.subject_title || chosen.unit_code || chosen.subject_code} (${chosen.session} ${chosen.year}${varStr})`;
+      const displayTitle = `${code} (${chosen.session} ${chosen.year}${varStr})`;
       setTitle(displayTitle);
       if (chosen.total_marks) {
         setTotalMarks(String(chosen.total_marks));

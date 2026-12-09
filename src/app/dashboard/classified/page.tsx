@@ -439,10 +439,22 @@ export default function ClassifiedPage() {
                     </div>
                   </div>
 
-                  {/* Attached Resources (PDFs & Links) + Worked Solutions */}
+                  {/* Attached Resources (PDFs & Links) + Auto Question Paper + Worked Solutions */}
                   {((Array.isArray(item.resources) && item.resources.length > 0) ||
-                    (item.paper_id && (!isStudent || isDue))) && (
+                    Boolean(item.paper_id)) && (
                     <div className="mt-3 pt-2.5 border-t border-border/50 flex flex-wrap gap-1.5">
+                      {item.paper_id && (
+                        <a
+                          href={`/api/grading/papers/${encodeURIComponent(item.paper_id)}/qp`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-hover hover:bg-muted-light border border-border text-[10px] font-bold text-foreground transition-colors"
+                          title="View / Download Official Question Paper PDF"
+                        >
+                          <span className="text-rose-600">PDF</span>
+                          <span>Question Paper</span>
+                        </a>
+                      )}
                       {item.paper_id && (!isStudent || isDue) && (
                         <button
                           type="button"
