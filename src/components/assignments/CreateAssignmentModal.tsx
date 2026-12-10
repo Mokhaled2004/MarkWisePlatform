@@ -478,7 +478,7 @@ export function CreateAssignmentModal({
               {!isExam && subType === "pastpaper" && (
                 <div>
                   <label className="block text-xs font-bold text-foreground mb-1.5">
-                    Select Saved Past Paper{" "}
+                    Select Past Paper{" "}
                     <span className="text-muted font-normal">
                       (Matched to {currentCohort?.subject_code || "cohort subject"})
                     </span>
@@ -495,7 +495,7 @@ export function CreateAssignmentModal({
                         className="w-full px-4 py-2.5 rounded-2xl bg-surface-hover border border-border text-sm font-bold text-foreground flex items-center justify-between gap-2 hover:border-primary/40 transition-colors cursor-pointer"
                       >
                         <span className={selectedPaperOption ? "truncate text-foreground" : "truncate text-muted font-medium"}>
-                          {selectedPaperOption ? selectedPaperOption.label : "Choose a saved past paper from DB..."}
+                          {selectedPaperOption ? selectedPaperOption.label : "Choose past paper..."}
                         </span>
                         <svg
                           className={`w-4 h-4 text-muted shrink-0 transition-transform ${paperPickerOpen ? "rotate-180" : ""}`}

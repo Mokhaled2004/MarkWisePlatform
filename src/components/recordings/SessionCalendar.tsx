@@ -231,11 +231,11 @@ export function SessionCalendar({
       </div>
 
       {/* Weekday Header */}
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-7 gap-1 sm:gap-2">
         {WEEKDAYS.map((day) => (
           <div
             key={day}
-            className="text-center text-[11px] font-bold text-muted uppercase tracking-wider py-1"
+            className="text-center text-[10px] sm:text-[11px] font-bold text-muted uppercase tracking-wider py-1"
           >
             {day}
           </div>
@@ -243,7 +243,7 @@ export function SessionCalendar({
       </div>
 
       {/* 7x6 Rounded-Tile Calendar Grid */}
-      <div className="grid grid-cols-7 gap-2">
+      <div className="grid grid-cols-7 gap-1 sm:gap-2">
         {daysGrid.map((cell) => {
           const dayEvents = eventsByDate.get(cell.dateKey) || [];
           const isToday = cell.dateKey === todayKey;
@@ -256,7 +256,7 @@ export function SessionCalendar({
               onClick={() => {
                 if (isTeacher && onSelectDate) onSelectDate(cell.dateKey);
               }}
-              className={`min-h-[96px] sm:min-h-[112px] rounded-2xl p-2 flex flex-col justify-between transition-all ${
+              className={`min-h-[54px] sm:min-h-[112px] rounded-xl sm:rounded-2xl p-1 sm:p-2 flex flex-col justify-between transition-all ${
                 cell.inCurrentMonth
                   ? "bg-surface border border-border/80 hover:border-secondary/40"
                   : "bg-muted-light/50 border border-transparent text-muted/60"
@@ -279,14 +279,51 @@ export function SessionCalendar({
                 </span>
 
                 {extraCount > 0 && (
-                  <span className="text-[10px] font-bold text-muted">
+                  <span className="hidden sm:inline text-[10px] font-bold text-muted">
                     +{extraCount} more
                   </span>
                 )}
               </div>
 
-              {/* Event pills */}
-              <div className="space-y-1 mt-1.5">
+              {/* Mobile compact dots (prevents clipped bars inside narrow 7-col cells) */}
+              {dayEvents.length > 0 && (
+                <div className="flex sm:hidden items-center justify-center gap-1 mt-1">
+                  {dayEvents.slice(0, 3).map((ev) => {
+                    const dotColor =
+                      ev.kind === "recorded"
+                        ? "bg-success"
+                        : ev.kind === "exam"
+                        ? "bg-[#e11d48]"
+                        : ev.kind === "deadline"
+                        ? "bg-[#0284c7]"
+                        : ev.kind === "announcement"
+                        ? "bg-[#7c3aed]"
+                        : "bg-secondary";
+                    return (
+                      <button
+                        key={ev.id}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (onSelectEvent) {
+                            onSelectEvent(ev);
+                          } else if (onSelectSession && ev.raw) {
+                            onSelectSession(ev.raw as ClassSessionItem);
+                          }
+                        }}
+                        aria-label={ev.title}
+                        className={`w-2 h-2 rounded-full ${dotColor}`}
+                      />
+                    );
+                  })}
+                  {dayEvents.length > 3 && (
+                    <span className="text-[8px] font-extrabold text-muted">+{dayEvents.length - 3}</span>
+                  )}
+                </div>
+              )}
+
+              {/* Desktop Event pills */}
+              <div className="hidden sm:block space-y-1 mt-1.5">
                 {visible.map((ev) => {
                   const pillStyle =
                     ev.kind === "recorded"

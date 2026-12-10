@@ -235,7 +235,7 @@ export default function CalendarPage() {
         </div>
 
         {/* Filter Pills */}
-        <div className="inline-flex h-10 items-center p-1 rounded-full bg-surface border border-border shadow-2xs self-start lg:self-auto">
+        <div className="flex flex-wrap sm:inline-flex sm:h-10 items-center gap-1 sm:gap-0 p-1.5 sm:p-1 rounded-2xl sm:rounded-full bg-surface border border-border shadow-2xs self-start lg:self-auto w-full sm:w-auto">
           {(
             [
               { id: "all", label: `All (${events.length})` },
@@ -251,7 +251,7 @@ export default function CalendarPage() {
                 key={item.id}
                 type="button"
                 onClick={() => setFilter(item.id)}
-                className={`h-8 px-3.5 rounded-full text-xs font-bold transition-all cursor-pointer inline-flex items-center ${
+                className={`h-8 px-3 sm:px-3.5 rounded-full text-xs font-bold transition-all cursor-pointer inline-flex items-center whitespace-nowrap ${
                   active
                     ? "bg-secondary text-white shadow-2xs"
                     : "text-muted hover:text-foreground"

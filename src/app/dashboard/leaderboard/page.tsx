@@ -156,8 +156,8 @@ export default function LeaderboardPage() {
         </div>
 
         {/* Points Rules Pill + Configure Button */}
-        <div className="flex items-center gap-2.5 flex-wrap shrink-0">
-          <div className="h-10 px-4 rounded-full bg-surface border border-border text-[11px] text-muted flex items-center gap-x-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap w-full lg:w-auto lg:shrink-0">
+          <div className="min-h-[40px] py-2 sm:py-0 sm:h-10 px-4 rounded-2xl sm:rounded-full bg-surface border border-border text-[11px] text-muted flex flex-wrap items-center gap-x-2.5 gap-y-1 max-w-full">
             <span className="font-extrabold text-foreground">Rules:</span>
             <span>{rules.points_per_mark}p/mark</span>
             <span>·</span>
@@ -184,7 +184,7 @@ export default function LeaderboardPage() {
 
       {/* Sort Pills + Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="inline-flex h-10 items-center p-1 rounded-full bg-surface border border-border shadow-2xs self-start">
+        <div className="flex flex-wrap sm:inline-flex sm:h-10 items-center gap-1 sm:gap-0 p-1.5 sm:p-1 rounded-2xl sm:rounded-full bg-surface border border-border shadow-2xs self-start w-full sm:w-auto">
           {(
             [
               { id: "total", label: "Overall Points" },
@@ -199,7 +199,7 @@ export default function LeaderboardPage() {
                 key={tab.id}
                 type="button"
                 onClick={() => setSortMode(tab.id)}
-                className={`h-8 px-3.5 rounded-full text-xs font-bold transition-all cursor-pointer inline-flex items-center ${
+                className={`h-8 px-3 sm:px-3.5 rounded-full text-xs font-bold transition-all cursor-pointer inline-flex items-center whitespace-nowrap ${
                   active
                     ? "bg-secondary text-white shadow-2xs"
                     : "text-muted hover:text-foreground"

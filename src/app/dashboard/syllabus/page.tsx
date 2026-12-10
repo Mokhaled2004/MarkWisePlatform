@@ -224,11 +224,11 @@ export default function SyllabusPage() {
 
       {/* Tabs + Search Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="inline-flex items-center h-10 p-1 rounded-full bg-surface border border-border self-start shadow-2xs">
+        <div className="inline-flex items-stretch min-h-[48px] sm:h-11 p-1 rounded-full bg-surface border border-border self-start shadow-2xs w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setActiveTab("custom")}
-            className={`h-full px-4 rounded-full text-xs font-bold transition-all cursor-pointer ${
+            className={`flex-1 sm:flex-initial min-h-[40px] py-2 sm:py-0 px-4 rounded-full text-xs font-bold transition-all cursor-pointer leading-snug ${
               activeTab === "custom"
                 ? "bg-secondary text-white shadow-2xs"
                 : "text-muted hover:text-foreground"
@@ -239,7 +239,7 @@ export default function SyllabusPage() {
           <button
             type="button"
             onClick={() => setActiveTab("official")}
-            className={`h-full px-4 rounded-full text-xs font-bold transition-all cursor-pointer ${
+            className={`flex-1 sm:flex-initial min-h-[40px] py-2 sm:py-0 px-4 rounded-full text-xs font-bold transition-all cursor-pointer leading-snug ${
               activeTab === "official"
                 ? "bg-secondary text-white shadow-2xs"
                 : "text-muted hover:text-foreground"
