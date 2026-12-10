@@ -88,7 +88,7 @@ export default function DashboardLayout({
         )}
 
         {/* Children segment is ALWAYS rendered so Next.js Instant Navigation validator never drops it */}
-        <div className={`p-6 sm:p-10 max-w-7xl mx-auto ${showLoading || showRedirecting ? "invisible pointer-events-none" : ""}`}>
+        <div className={`px-4 pt-20 pb-6 sm:px-8 sm:pt-20 md:p-10 max-w-7xl mx-auto ${showLoading || showRedirecting ? "invisible pointer-events-none" : ""}`}>
           {children}
         </div>
       </main>
