@@ -435,8 +435,18 @@ export function DashboardSidebar({ mobileOpen = false, onCloseMobile }: SidebarP
 
   useEffect(() => {
     fetchCounts();
-    const interval = setInterval(fetchCounts, 30000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      fetchCounts();
+    }, 30000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") fetchCounts();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVis);
+    };
   }, [fetchCounts, pathname]);
 
   // User avatar hover flyout menu with 2-second leave delay

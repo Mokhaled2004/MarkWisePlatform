@@ -33,7 +33,19 @@ export function CohortProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   // Start with empty real array - NO HARDCODED DATA
   const [cohorts, setCohorts] = useState<CohortItem[]>([]);
-  const [activeCohortId, setActiveCohortIdState] = useState<string | null>(null);
+  const [activeCohortId, setActiveCohortIdState] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const rawUser = localStorage.getItem("markwise_user");
+      const parsedUser = rawUser ? JSON.parse(rawUser) : null;
+      if (parsedUser?.id) {
+        return localStorage.getItem(`markwise_active_cohort_${parsedUser.id}`) || null;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  });
   const [isLoading, setIsLoading] = useState(false);
 
   // Scope active cohort storage to the currently logged-in user ID

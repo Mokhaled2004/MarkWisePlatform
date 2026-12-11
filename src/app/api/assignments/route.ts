@@ -293,55 +293,74 @@ export async function GET(request: Request) {
       return await query.orderBy(desc(assignments.created_at));
     });
 
-    // Enrich with submission counts (teachers) or personal submission status (students)
-    const enriched = await Promise.all(
-      assignmentList.map(async (asg) => {
-        try {
-          if (userRole === "student" && userId) {
-            const mySubs = await withDbRetry(async () => {
-              return await db
-                .select({
-                  id: studentSubmissions.id,
-                  submission_status: studentSubmissions.submission_status,
-                  grade: studentSubmissions.grade,
-                  total_marks_awarded: studentSubmissions.total_marks_awarded,
-                  total_marks_available: studentSubmissions.total_marks_available,
-                  created_at: studentSubmissions.created_at,
-                })
-                .from(studentSubmissions)
-                .where(
-                  and(
-                    eq(studentSubmissions.assignment_id, asg.id),
-                    eq(studentSubmissions.user_id, userId)
-                  )
-                )
-                .limit(1);
-            });
-            return {
-              ...asg,
-              submissions_count: 0,
-              my_submission: mySubs[0] || null,
-            };
-          }
+    // Enrich with batched submission counts (teachers) or personal submission status (students)
+    const assignmentIds = assignmentList.map((a) => a.id);
+    const countMap = new Map<string, number>();
+    const mySubMap = new Map<string, any>();
 
-          const counts = await withDbRetry(async () => {
-            return await db
-              .select({ count: sql<number>`count(*)` })
-              .from(studentSubmissions)
-              .where(eq(studentSubmissions.assignment_id, asg.id));
-          });
-          return {
-            ...asg,
-            submissions_count: Number(counts[0]?.count || 0),
-          };
-        } catch {
-          return {
+    if (assignmentIds.length > 0) {
+      if (userRole === "student" && userId) {
+        const mySubs = await withDbRetry(async () => {
+          return await db
+            .select({
+              id: studentSubmissions.id,
+              assignment_id: studentSubmissions.assignment_id,
+              submission_status: studentSubmissions.submission_status,
+              grade: studentSubmissions.grade,
+              total_marks_awarded: studentSubmissions.total_marks_awarded,
+              total_marks_available: studentSubmissions.total_marks_available,
+              created_at: studentSubmissions.created_at,
+            })
+            .from(studentSubmissions)
+            .where(
+              and(
+                inArray(studentSubmissions.assignment_id, assignmentIds),
+                eq(studentSubmissions.user_id, userId!)
+              )
+            );
+        });
+        for (const s of mySubs) {
+          if (s.assignment_id && !mySubMap.has(s.assignment_id)) {
+            mySubMap.set(s.assignment_id, {
+              id: s.id,
+              submission_status: s.submission_status,
+              grade: s.grade,
+              total_marks_awarded: s.total_marks_awarded,
+              total_marks_available: s.total_marks_available,
+              created_at: s.created_at,
+            });
+          }
+        }
+      } else {
+        const counts = await withDbRetry(async () => {
+          return await db
+            .select({
+              assignment_id: studentSubmissions.assignment_id,
+              count: sql<number>`count(*)::int`,
+            })
+            .from(studentSubmissions)
+            .where(inArray(studentSubmissions.assignment_id, assignmentIds))
+            .groupBy(studentSubmissions.assignment_id);
+        });
+        for (const row of counts) {
+          if (row.assignment_id) {
+            countMap.set(row.assignment_id, Number(row.count || 0));
+          }
+        }
+      }
+    }
+
+    const enriched = assignmentList.map((asg) =>
+      userRole === "student" && userId
+        ? {
             ...asg,
             submissions_count: 0,
-            my_submission: null,
-          };
-        }
-      })
+            my_submission: mySubMap.get(asg.id) || null,
+          }
+        : {
+            ...asg,
+            submissions_count: countMap.get(asg.id) ?? 0,
+          }
     );
 
     return NextResponse.json({ assignments: enriched });

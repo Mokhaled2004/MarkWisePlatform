@@ -3,9 +3,23 @@ import { eq, asc, and, ne, or, sql } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
 import { studentSubmissions, assignments, teacherCohorts } from "@/lib/db/schema";
 import { categorizeMistakeText, TrackedMistake } from "@/lib/mistakeCategorizer";
+import { verifyToken } from "@/lib/server/auth-db";
 
 export async function GET(request: Request) {
   try {
+    const authHeader = request.headers.get("authorization");
+    let userId: string | null = null;
+    let userRole = "teacher";
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const payload = verifyToken(authHeader.replace("Bearer ", "").trim());
+      if (payload?.sub) {
+        userId = payload.sub;
+        userRole = payload.role || "teacher";
+      }
+    }
+    if (!userId) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
     const { searchParams } = new URL(request.url);
     const studentId = searchParams.get("student_id")?.trim() || "";
     const studentName = searchParams.get("student_name")?.trim() || "";
@@ -25,6 +39,9 @@ export async function GET(request: Request) {
       const conditions = [
         ne(studentSubmissions.submission_status, "PENDING_GRADING"),
         matchConds.length === 2 ? or(matchConds[0], matchConds[1])! : matchConds[0],
+        userRole === "student"
+          ? eq(studentSubmissions.user_id, userId!)
+          : eq(assignments.teacher_id, userId!),
       ];
       if (cohortId) conditions.push(eq(assignments.cohort_id, cohortId));
 

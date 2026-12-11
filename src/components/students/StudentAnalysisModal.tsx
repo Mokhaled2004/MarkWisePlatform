@@ -103,7 +103,10 @@ export function StudentAnalysisModal({
     if (studentName) params.set("student_name", studentName);
     if (cohortId) params.set("cohort_id", cohortId);
 
-    fetch(`/api/students/analysis?${params.toString()}`)
+    const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+    fetch(`/api/students/analysis?${params.toString()}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
       .then((r) => r.json())
       .then((res) => {
         if (!cancelled) setData(res);
@@ -403,7 +406,7 @@ export function StudentAnalysisModal({
       };
     });
     try {
-      const res = await fetch("/api/corrections/student-progress-pdf", {
+      const res = await fetch("/api/reports/student-progress-pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

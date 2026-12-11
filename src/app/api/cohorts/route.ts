@@ -72,70 +72,80 @@ export async function GET(request: Request) {
       return await query.orderBy(desc(teacherCohorts.created_at));
     });
 
-    // Also get student counts, real average score, and pending papers for each cohort
-    const cohortsWithCounts = await Promise.all(
-      cohorts.map(async (c) => {
-        try {
-          const [links, cohortSubs] = await withDbRetry(async () => {
-            return await Promise.all([
-              db
-                .select({ count: sql<number>`count(*)` })
-                .from(teacherStudentLinks)
-                .where(eq(teacherStudentLinks.cohort_id, c.id)),
-              db
-                .select({
-                  submission_status: studentSubmissions.submission_status,
-                  total_marks_awarded: studentSubmissions.total_marks_awarded,
-                  teacher_score_override: studentSubmissions.teacher_score_override,
-                  total_marks_available: studentSubmissions.total_marks_available,
-                })
-                .from(studentSubmissions)
-                .innerJoin(assignments, eq(studentSubmissions.assignment_id, assignments.id))
-                .where(eq(assignments.cohort_id, c.id)),
-            ]);
-          });
+    // Batch student counts, real average score, and pending papers across all cohorts in 2 queries
+    const cohortIds = cohorts.map((c) => c.id);
+    const studentCountMap = new Map<string, number>();
+    const statsMap = new Map<string, { pending: number; sumAwarded: number; sumAvailable: number }>();
 
-          const count = Number(links[0]?.count || 0);
-          let pendingPapers = 0;
-          let sumAwarded = 0;
-          let sumAvailable = 0;
+    if (cohortIds.length > 0) {
+      try {
+        const [linkCounts, allSubs] = await withDbRetry(async () => {
+          return await Promise.all([
+            db
+              .select({
+                cohort_id: teacherStudentLinks.cohort_id,
+                count: sql<number>`count(*)::int`,
+              })
+              .from(teacherStudentLinks)
+              .where(inArray(teacherStudentLinks.cohort_id, cohortIds))
+              .groupBy(teacherStudentLinks.cohort_id),
+            db
+              .select({
+                cohort_id: assignments.cohort_id,
+                submission_status: studentSubmissions.submission_status,
+                total_marks_awarded: studentSubmissions.total_marks_awarded,
+                teacher_score_override: studentSubmissions.teacher_score_override,
+                total_marks_available: studentSubmissions.total_marks_available,
+              })
+              .from(studentSubmissions)
+              .innerJoin(assignments, eq(studentSubmissions.assignment_id, assignments.id))
+              .where(inArray(assignments.cohort_id, cohortIds)),
+          ]);
+        });
 
-          for (const sub of cohortSubs) {
-            if (sub.submission_status === "PENDING_GRADING") {
-              pendingPapers += 1;
-            }
-            if (sub.submission_status === "AI_GRADED" || sub.submission_status === "REVIEWED") {
-              const awarded =
-                sub.teacher_score_override !== null && sub.teacher_score_override !== undefined
-                  ? sub.teacher_score_override
-                  : sub.total_marks_awarded || 0;
-              const available = sub.total_marks_available || 0;
-              if (available > 0) {
-                sumAwarded += awarded;
-                sumAvailable += available;
-              }
+        for (const row of linkCounts) {
+          if (row.cohort_id) {
+            studentCountMap.set(row.cohort_id, Number(row.count || 0));
+          }
+        }
+
+        for (const sub of allSubs) {
+          if (!sub.cohort_id) continue;
+          const cur = statsMap.get(sub.cohort_id) || { pending: 0, sumAwarded: 0, sumAvailable: 0 };
+          if (sub.submission_status === "PENDING_GRADING") {
+            cur.pending += 1;
+          }
+          if (sub.submission_status === "AI_GRADED" || sub.submission_status === "REVIEWED") {
+            const awarded =
+              sub.teacher_score_override !== null && sub.teacher_score_override !== undefined
+                ? sub.teacher_score_override
+                : sub.total_marks_awarded || 0;
+            const available = sub.total_marks_available || 0;
+            if (available > 0) {
+              cur.sumAwarded += awarded;
+              cur.sumAvailable += available;
             }
           }
-
-          const averageScore =
-            sumAvailable > 0 ? Math.round((sumAwarded / sumAvailable) * 1000) / 10 : 0;
-
-          return {
-            ...c,
-            students_count: count,
-            average_score: averageScore,
-            pending_papers: pendingPapers,
-          };
-        } catch {
-          return {
-            ...c,
-            students_count: 0,
-            average_score: 0,
-            pending_papers: 0,
-          };
+          statsMap.set(sub.cohort_id, cur);
         }
-      })
-    );
+      } catch {
+        // fallback to zeroed stats on transient error
+      }
+    }
+
+    const cohortsWithCounts = cohorts.map((c) => {
+      const st = statsMap.get(c.id);
+      const averageScore =
+        st && st.sumAvailable > 0
+          ? Math.round((st.sumAwarded / st.sumAvailable) * 1000) / 10
+          : 0;
+      return {
+        ...c,
+        students_count: studentCountMap.get(c.id) ?? 0,
+        average_score: averageScore,
+        pending_papers: st?.pending ?? 0,
+      };
+    });
 
     let savedActiveCohortId: string | null = null;
     try {

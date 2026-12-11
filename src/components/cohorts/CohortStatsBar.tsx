@@ -36,7 +36,10 @@ export function CohortStatsBar() {
           {isStudent ? "Classmates" : "Enrolled Students"}
         </span>
         <div className="text-xl sm:text-2xl font-black text-foreground">
-          {activeCohort ? activeCohort.students_count : totalStudents} Students
+          {(() => {
+            const count = activeCohort ? activeCohort.students_count : totalStudents;
+            return `${count} ${count === 1 ? "Student" : "Students"}`;
+          })()}
         </div>
         <p className="text-[11px] text-muted mt-0.5">
           {activeCohort ? "In this cohort" : "Across all active classes"}
@@ -72,7 +75,10 @@ export function CohortStatsBar() {
           Pending Evaluations
         </span>
         <div className="text-xl sm:text-2xl font-black text-primary">
-          {activeCohort ? activeCohort.pending_papers : totalPending} Papers
+          {(() => {
+            const count = activeCohort ? activeCohort.pending_papers : totalPending;
+            return `${count} ${count === 1 ? "Paper" : "Papers"}`;
+          })()}
         </div>
         <p className="text-[11px] text-muted mt-0.5">
           Awaiting teacher sign-off
