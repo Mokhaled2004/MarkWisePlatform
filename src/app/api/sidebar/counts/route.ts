@@ -18,6 +18,10 @@ export async function GET(request: Request) {
       }
     }
 
+    if (!teacherId) {
+      return NextResponse.json({ counts: {} }, { status: 401 });
+    }
+
     const baseConditions: SQL[] = [];
     if (teacherId) {
       baseConditions.push(eq(assignments.teacher_id, teacherId));

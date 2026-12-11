@@ -178,8 +178,8 @@ export default function ReportsPage() {
 
     try {
       const endpoint = parentMode
-        ? `/api/corrections/reports/${encodeURIComponent(item.id)}/parent-pdf`
-        : `/api/corrections/reports/${encodeURIComponent(item.id)}/pdf`;
+        ? `/api/reports/${encodeURIComponent(item.id)}/parent-pdf`
+        : `/api/reports/${encodeURIComponent(item.id)}/pdf`;
       const res = await fetch(endpoint);
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Failed to generate PDF" }));

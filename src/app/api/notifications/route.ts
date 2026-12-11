@@ -20,7 +20,7 @@ export async function GET(request: Request) {
     }
 
     if (!userId) {
-      userId = "usr_teacher_default";
+      return NextResponse.json({ error: "Authentication required.", notifications: [] }, { status: 401 });
     }
 
     const rows = await withDbRetry(async () => {

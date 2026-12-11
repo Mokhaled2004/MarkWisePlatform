@@ -10,7 +10,7 @@ export async function PATCH(
   try {
     const { id } = await context.params;
     const body = await request.json();
-    const { teacher_score_override, teacher_feedback, submission_status } = body;
+    const { teacher_score_override, teacher_feedback, submission_status, report_data } = body;
 
     const existing = await withDbRetry(async () => {
       return await db
@@ -25,26 +25,80 @@ export async function PATCH(
     }
 
     const sub = existing[0];
-    const overrideNum =
+    const totalAvail = Math.max(1, sub.total_marks_available || 75);
+
+    let nextReportData =
+      report_data && typeof report_data === "object"
+        ? { ...(report_data as Record<string, any>) }
+        : sub.report_data && typeof sub.report_data === "object"
+        ? { ...(sub.report_data as Record<string, any>) }
+        : {};
+
+    let nextAwarded = sub.total_marks_awarded;
+    if (report_data && typeof report_data === "object" && Array.isArray(nextReportData.questions)) {
+      let sum = 0;
+      for (const q of nextReportData.questions) {
+        if (q.paper_info !== undefined || q.matched !== undefined) {
+          const g = q.grading || {};
+          if (Array.isArray(g.parts_grading) && g.parts_grading.length > 0) {
+            g.student_marks_awarded = g.parts_grading.reduce(
+              (acc: number, pt: any) => acc + Number(pt.marks_awarded ?? 0),
+              0
+            );
+          }
+          sum += Number(g.student_marks_awarded ?? 0);
+        } else {
+          if (Array.isArray(q.parts) && q.parts.length > 0) {
+            q.marks_awarded = q.parts.reduce(
+              (acc: number, pt: any) => acc + Number(pt.marks_awarded ?? 0),
+              0
+            );
+          }
+          sum += Number(q.marks_awarded ?? 0);
+        }
+      }
+      nextAwarded = Math.max(0, Math.min(totalAvail, sum));
+    }
+
+    const rawOverride =
       teacher_score_override !== undefined && teacher_score_override !== null && teacher_score_override !== ""
         ? Number(teacher_score_override)
+        : report_data
+        ? null
         : sub.teacher_score_override;
 
-    const effectiveAwarded = overrideNum !== null && overrideNum !== undefined ? overrideNum : sub.total_marks_awarded;
-    const totalAvail = Math.max(1, sub.total_marks_available || 75);
+    const effectiveOverride =
+      rawOverride !== null && rawOverride !== undefined && rawOverride !== nextAwarded
+        ? rawOverride
+        : null;
+
+    const effectiveAwarded =
+      effectiveOverride !== null && effectiveOverride !== undefined ? effectiveOverride : nextAwarded;
     const pctNum = Math.round((effectiveAwarded / totalAvail) * 100);
     const newGrade =
       pctNum >= 90 ? "A*" : pctNum >= 80 ? "A" : pctNum >= 70 ? "B" : pctNum >= 60 ? "C" : pctNum >= 50 ? "D" : "U";
+    const nextFeedback = teacher_feedback !== undefined ? teacher_feedback : sub.teacher_feedback;
+
+    nextReportData = {
+      ...nextReportData,
+      total_marks_awarded: effectiveAwarded,
+      total_marks_available: totalAvail,
+      percentage: `${pctNum}%`,
+      grade: newGrade,
+      teacher_feedback: nextFeedback ?? nextReportData.teacher_feedback,
+    };
 
     const updated = await withDbRetry(async () => {
       return await db
         .update(studentSubmissions)
         .set({
-          teacher_score_override: overrideNum,
-          teacher_feedback: teacher_feedback !== undefined ? teacher_feedback : sub.teacher_feedback,
+          total_marks_awarded: nextAwarded,
+          teacher_score_override: effectiveOverride,
+          teacher_feedback: nextFeedback,
           submission_status: submission_status || "REVIEWED",
           percentage: `${pctNum}%`,
           grade: newGrade,
+          report_data: nextReportData,
         })
         .where(eq(studentSubmissions.id, id))
         .returning();

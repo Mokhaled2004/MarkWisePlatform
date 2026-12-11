@@ -69,7 +69,11 @@ export async function GET(request: Request) {
       }
     }
 
-    let rulesTeacherId = userRole !== "student" && userId ? userId : "default-teacher";
+    if (!userId) {
+      return NextResponse.json({ error: "Authentication required.", leaderboard: [] }, { status: 401 });
+    }
+
+    let rulesTeacherId = userRole !== "student" ? userId : "default-teacher";
     if (userRole === "student") {
       if (cohortId) {
         const cRow = await withDbRetry(() =>
@@ -314,10 +318,13 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const authHeader = request.headers.get("authorization");
-    let teacherId = "default-teacher";
+    let teacherId: string | null = null;
     if (authHeader && authHeader.startsWith("Bearer ")) {
       const payload = verifyToken(authHeader.replace("Bearer ", "").trim());
       if (payload?.sub) teacherId = payload.sub;
+    }
+    if (!teacherId) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     }
 
     const body = await request.json();

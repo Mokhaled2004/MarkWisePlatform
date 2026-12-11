@@ -12,6 +12,7 @@ import { OfflineScanUploadModal } from "@/components/assignments/OfflineScanUplo
 import { WorkedSolutionsModal } from "@/components/reports/WorkedSolutionsModal";
 import type { ResourceItem } from "@/components/assignments/ResourceAttachmentsEditor";
 import { CatLoader } from "@/components/ui/CatLoader";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 
 interface ExamItem {
   id: string;
@@ -59,6 +60,8 @@ export default function ExamsPage() {
   const [rosterModalExam, setRosterModalExam] = useState<ExamItem | null>(null);
   const [offlineUploadExam, setOfflineUploadExam] = useState<ExamItem | null>(null);
   const [solutionsTarget, setSolutionsTarget] = useState<{ paperId: string; title: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ExamItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Copy URL state helper
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -125,17 +128,27 @@ export default function ExamsPage() {
     }
   };
 
-  const handleDeleteExam = async (exam: ExamItem) => {
-    if (!window.confirm(`Delete "${exam.title}" and all its submissions?`)) return;
+  const handleDeleteExam = (exam: ExamItem) => {
+    setDeleteTarget(exam);
+  };
+
+  const confirmDeleteExam = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
     try {
-      const res = await fetch(`/api/assignments?code=${encodeURIComponent(exam.access_code)}`, {
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const res = await fetch(`/api/assignments?code=${encodeURIComponent(deleteTarget.access_code)}`, {
         method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error("Failed to delete");
-      toast.info("Deleted", exam.title);
+      toast.info("Deleted", deleteTarget.title);
+      setDeleteTarget(null);
       fetchExams();
     } catch {
       toast.error("Delete Failed", "Could not delete this item.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -505,16 +518,27 @@ export default function ExamsPage() {
                         <span>In-Person Assessment &bull; No Online Upload</span>
                       </div>
                     ) : exam.my_submission ? (
-                      <div className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 text-xs font-bold select-none cursor-default">
-                        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                        </svg>
-                        <span>
-                          {exam.my_submission.submission_status === "GRADED" ||
-                          exam.my_submission.submission_status === "AI_GRADED"
-                            ? `Submitted • Graded (${exam.my_submission.total_marks_awarded ?? 0}/${exam.my_submission.total_marks_available ?? exam.total_marks})`
-                            : "Submitted • Pending Grading"}
-                        </span>
+                      <div className="w-full flex items-center gap-2">
+                        <div className="flex-1 min-w-0 flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 text-xs font-bold select-none cursor-default">
+                          <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                          </svg>
+                          <span className="truncate">
+                            {exam.my_submission.submission_status === "GRADED" ||
+                            exam.my_submission.submission_status === "AI_GRADED"
+                              ? `Submitted • Graded (${exam.my_submission.total_marks_awarded ?? 0}/${exam.my_submission.total_marks_available ?? exam.total_marks})`
+                              : "Submitted • Pending Grading"}
+                          </span>
+                        </div>
+                        {!isDue && exam.is_active && (
+                          <Link
+                            href={`/submit/${exam.access_code}`}
+                            className="px-3.5 py-2 rounded-full bg-surface hover:bg-background border border-border text-xs font-bold text-foreground transition-colors shrink-0"
+                            title="Replace submitted PDF before due date"
+                          >
+                            Replace PDF
+                          </Link>
+                        )}
                       </div>
                     ) : !exam.is_active ? (
                       <span className="w-full py-2 rounded-full bg-surface-hover border border-border text-muted text-xs font-bold text-center select-none cursor-not-allowed">
@@ -678,12 +702,22 @@ export default function ExamsPage() {
                               In-Person &bull; No Upload
                             </span>
                           ) : exam.my_submission ? (
-                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 text-[11px] font-bold select-none cursor-default">
-                              {exam.my_submission.submission_status === "GRADED" ||
-                              exam.my_submission.submission_status === "AI_GRADED"
-                                ? `Submitted (${exam.my_submission.total_marks_awarded ?? 0}/${exam.my_submission.total_marks_available ?? exam.total_marks})`
-                                : "Submitted"}
-                            </span>
+                            <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
+                              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 text-[11px] font-bold select-none cursor-default">
+                                {exam.my_submission.submission_status === "GRADED" ||
+                                exam.my_submission.submission_status === "AI_GRADED"
+                                  ? `Submitted (${exam.my_submission.total_marks_awarded ?? 0}/${exam.my_submission.total_marks_available ?? exam.total_marks})`
+                                  : "Submitted"}
+                              </span>
+                              {!isDue && exam.is_active && (
+                                <Link
+                                  href={`/submit/${exam.access_code}`}
+                                  className="px-2.5 py-1 rounded-full bg-surface hover:bg-background border border-border text-[11px] font-bold text-foreground transition-colors"
+                                >
+                                  Replace PDF
+                                </Link>
+                              )}
+                            </div>
                           ) : !exam.is_active ? (
                             <span className="text-[11px] font-bold text-muted">Closed</span>
                           ) : isDue && !exam.allow_late ? (
@@ -758,6 +792,17 @@ export default function ExamsPage() {
         onClose={() => setSolutionsTarget(null)}
         paperId={solutionsTarget?.paperId || null}
         title={solutionsTarget?.title || ""}
+      />
+
+      <ConfirmDeleteModal
+        isOpen={!!deleteTarget}
+        onClose={() => !isDeleting && setDeleteTarget(null)}
+        onConfirm={confirmDeleteExam}
+        title="Delete Exam / Quiz?"
+        itemName={deleteTarget?.title}
+        description="All student submissions, uploaded PDFs, and grading reports for this exam will be permanently deleted."
+        confirmLabel="Delete"
+        isDeleting={isDeleting}
       />
     </div>
   );

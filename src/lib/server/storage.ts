@@ -460,6 +460,43 @@ export async function readSubmissionFile(rawFilePath: string): Promise<Buffer> {
   throw new Error(`Original paper file not found on disk (${rawFilePath}).`);
 }
 
+export async function deleteSubmissionFile(rawFilePath: string | null | undefined): Promise<void> {
+  if (!rawFilePath || !rawFilePath.trim()) return;
+  const clean = rawFilePath.trim().replace(/\\/g, "/");
+
+  if (getStorageProvider() === "cloud-http") {
+    const objectKey =
+      clean.startsWith("cohorts/") || clean.startsWith("submissions/")
+        ? clean
+        : `submissions/${clean}`;
+    const { url, headers } = signS3Headers("DELETE", objectKey, undefined, "runtime");
+    const res = await fetch(url, { method: "DELETE", headers });
+    if (!res.ok && res.status !== 404) {
+      console.warn(`Cloud storage delete failed (${res.status}) for ${objectKey}`);
+    }
+    return;
+  }
+
+  const candidates: string[] = [];
+  if (path.isAbsolute(clean)) {
+    candidates.push(clean);
+  } else {
+    candidates.push(path.resolve(getRuntimeDataRoot(), clean));
+    candidates.push(path.resolve(getLocalSubmissionsRoot(), clean));
+    candidates.push(path.resolve(process.cwd(), "AutoIGCSECorrector", "data", "submissions", clean));
+    candidates.push(path.resolve(process.cwd(), clean));
+  }
+
+  for (const candidate of candidates) {
+    try {
+      await fs.unlink(candidate);
+      return;
+    } catch {
+      // try next candidate
+    }
+  }
+}
+
 function getLocalResourcesRoot(): string {
   const configured =
     process.env.RESOURCES_STORAGE_DIR?.trim() ||

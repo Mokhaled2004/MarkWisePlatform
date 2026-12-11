@@ -309,7 +309,7 @@ export function StudentAnalysisModal({
       };
     });
     try {
-      const res = await fetch(`/api/corrections/reports/${encodeURIComponent(r.id)}/parent-pdf`);
+      const res = await fetch(`/api/reports/${encodeURIComponent(r.id)}/parent-pdf`);
       if (!res.ok) throw new Error("Failed to generate Parent PDF");
       const rawBytes = new Uint8Array(await res.arrayBuffer());
       const stampConfig = loadStampConfig();

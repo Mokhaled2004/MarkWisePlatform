@@ -6,6 +6,20 @@ import { teacherCohorts, teacherStudentLinks, assignments, studentSubmissions, u
 import { verifyToken } from "@/lib/server/auth-db";
 import { buildCohortFolderName, ensureCohortFolders } from "@/lib/server/storage";
 
+let ensuredActiveCohortColumn = false;
+
+async function ensureActiveCohortColumn() {
+  if (ensuredActiveCohortColumn) return;
+  try {
+    await db.execute(
+      sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS active_cohort_id VARCHAR(100)`
+    );
+    ensuredActiveCohortColumn = true;
+  } catch (err) {
+    console.warn("Could not ensure users.active_cohort_id column:", err);
+  }
+}
+
 export async function GET(request: Request) {
   try {
     const authHeader = request.headers.get("authorization");
@@ -19,6 +33,10 @@ export async function GET(request: Request) {
         userId = payload.sub;
         userRole = payload.role || null;
       }
+    }
+
+    if (!userId) {
+      return NextResponse.json({ detail: "Authentication required.", cohorts: [] }, { status: 401 });
     }
 
     const cohorts = await withDbRetry(async () => {
@@ -119,7 +137,22 @@ export async function GET(request: Request) {
       })
     );
 
-    return NextResponse.json({ cohorts: cohortsWithCounts });
+    let savedActiveCohortId: string | null = null;
+    try {
+      await ensureActiveCohortColumn();
+      const prefRes = await db.execute(
+        sql`SELECT active_cohort_id FROM users WHERE id = ${userId} LIMIT 1`
+      );
+      const firstRow = (prefRes as unknown as { rows?: Array<{ active_cohort_id?: string | null }> })?.rows?.[0];
+      savedActiveCohortId = firstRow?.active_cohort_id || null;
+    } catch {
+      savedActiveCohortId = null;
+    }
+
+    return NextResponse.json({
+      cohorts: cohortsWithCounts,
+      active_cohort_id: savedActiveCohortId,
+    });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to load cohorts.";
     return NextResponse.json({ detail: message, cohorts: [] }, { status: 500 });
@@ -129,7 +162,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const authHeader = request.headers.get("authorization");
-    let teacherId = "usr_teacher_default";
+    let teacherId: string | null = null;
 
     if (authHeader && authHeader.startsWith("Bearer ")) {
       const token = authHeader.replace("Bearer ", "").trim();
@@ -145,24 +178,19 @@ export async function POST(request: Request) {
       }
     }
 
-    // Ensure teacherId exists in users table to prevent foreign key errors
-    let validTeacherId: string = "usr_teacher_default";
-    let validTeacherName: string = "teacher";
-    try {
-      const userCheck = await db.select({ id: users.id, full_name: users.full_name }).from(users).where(eq(users.id, teacherId)).limit(1);
-      if (userCheck.length > 0) {
-        validTeacherId = userCheck[0].id;
-        validTeacherName = userCheck[0].full_name || "teacher";
-      } else {
-        const firstUser = await db.select({ id: users.id, full_name: users.full_name }).from(users).limit(1);
-        if (firstUser.length > 0) {
-          validTeacherId = firstUser[0].id;
-          validTeacherName = firstUser[0].full_name || "teacher";
-        }
-      }
-    } catch {
-      validTeacherId = "usr_teacher_default";
+    if (!teacherId) {
+      return NextResponse.json({ detail: "Authentication required." }, { status: 401 });
     }
+
+    // Ensure teacherId exists in users table
+    let validTeacherId: string = teacherId;
+    let validTeacherName: string = "teacher";
+    const userCheck = await db.select({ id: users.id, full_name: users.full_name }).from(users).where(eq(users.id, teacherId)).limit(1);
+    if (userCheck.length === 0) {
+      return NextResponse.json({ detail: "Teacher account not found." }, { status: 401 });
+    }
+    validTeacherId = userCheck[0].id;
+    validTeacherName = userCheck[0].full_name || "teacher";
 
     const body = await request.json();
     const { name, session_term, subject_code } = body;
@@ -208,6 +236,36 @@ export async function POST(request: Request) {
     return NextResponse.json({ cohort: inserted[0] });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Failed to create cohort.";
+    return NextResponse.json({ detail: message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const authHeader = request.headers.get("authorization");
+    let userId: string | null = null;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const payload = verifyToken(authHeader.replace("Bearer ", "").trim());
+      if (payload?.sub) {
+        userId = payload.sub;
+      }
+    }
+    if (!userId) {
+      return NextResponse.json({ detail: "Authentication required." }, { status: 401 });
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const rawId = typeof body?.active_cohort_id === "string" ? body.active_cohort_id.trim() : "";
+    const activeCohortId = rawId || null;
+
+    await ensureActiveCohortColumn();
+    await db.execute(
+      sql`UPDATE users SET active_cohort_id = ${activeCohortId} WHERE id = ${userId}`
+    );
+
+    return NextResponse.json({ success: true, active_cohort_id: activeCohortId });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Failed to save active cohort.";
     return NextResponse.json({ detail: message }, { status: 500 });
   }
 }

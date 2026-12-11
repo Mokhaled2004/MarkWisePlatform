@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, desc, sql, inArray } from "drizzle-orm";
+import { eq, desc, sql, inArray, and } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
 import { teacherCohorts, teacherStudentLinks, users, studentSubmissions, assignments, schools } from "@/lib/db/schema";
 import { verifyToken } from "@/lib/server/auth-db";
@@ -20,13 +20,13 @@ export async function GET(request: Request) {
       }
     }
 
-    // 1. Get teacher's cohorts (or all if not authenticated)
+    if (!teacherId) {
+      return NextResponse.json({ error: "Authentication required.", students: [] }, { status: 401 });
+    }
+
+    // 1. Get teacher's cohorts
     const teacherCohortList = await withDbRetry(async () => {
-      const q = db.select().from(teacherCohorts);
-      if (teacherId) {
-        return await q.where(eq(teacherCohorts.teacher_id, teacherId));
-      }
-      return await q;
+      return await db.select().from(teacherCohorts).where(eq(teacherCohorts.teacher_id, teacherId));
     });
 
     const cohortMap = new Map<string, string>();
@@ -78,11 +78,17 @@ export async function GET(request: Request) {
         .leftJoin(schools, eq(users.school_id, schools.id));
 
         if (cohortFilterId) {
-          return await q.where(eq(teacherStudentLinks.cohort_id, cohortFilterId));
-        } else if (teacherId) {
-          return await q.where(eq(teacherStudentLinks.teacher_id, teacherId));
+          if (!cohortIds.includes(cohortFilterId)) {
+            return [];
+          }
+          return await q.where(
+            and(
+              eq(teacherStudentLinks.teacher_id, teacherId),
+              eq(teacherStudentLinks.cohort_id, cohortFilterId)
+            )
+          );
         }
-        return await q;
+        return await q.where(eq(teacherStudentLinks.teacher_id, teacherId));
       });
 
       for (const row of links) {

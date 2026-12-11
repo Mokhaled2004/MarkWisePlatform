@@ -31,7 +31,7 @@ async function ensureTable() {
   return sql;
 }
 
-function getAuthInfo(request: Request): { userId: string; role: string } {
+function getAuthInfo(request: Request): { userId: string; role: string } | null {
   const authHeader = request.headers.get("authorization");
   if (authHeader && authHeader.startsWith("Bearer ")) {
     const payload = verifyToken(authHeader.replace("Bearer ", "").trim());
@@ -39,15 +39,19 @@ function getAuthInfo(request: Request): { userId: string; role: string } {
       return { userId: payload.sub, role: payload.role || "teacher" };
     }
   }
-  return { userId: "default-teacher", role: "teacher" };
+  return null;
 }
 
 export async function GET(request: Request) {
   try {
+    const auth = getAuthInfo(request);
+    if (!auth) {
+      return NextResponse.json({ error: "Authentication required.", sessions: [] }, { status: 401 });
+    }
+    const { userId, role } = auth;
     const { searchParams } = new URL(request.url);
     const cohortId = searchParams.get("cohort_id");
     const subjectCode = searchParams.get("subject_code");
-    const { userId, role } = getAuthInfo(request);
 
     const sql = await ensureTable();
 
@@ -123,7 +127,7 @@ export async function GET(request: Request) {
     const conditions: string[] = [];
     const params: unknown[] = [];
 
-    if (role !== "student" && userId !== "default-teacher") {
+    if (role !== "student") {
       params.push(userId);
       conditions.push(`teacher_id = $${params.length}`);
     }
@@ -156,7 +160,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { userId, role } = getAuthInfo(request);
+    const auth = getAuthInfo(request);
+    if (!auth) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    const { userId, role } = auth;
     if (role === "student") {
       return NextResponse.json({ error: "Students cannot create sessions." }, { status: 403 });
     }
@@ -218,7 +224,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const { userId } = getAuthInfo(request);
+    const auth = getAuthInfo(request);
+    if (!auth) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    const { userId } = auth;
     const body = await request.json();
 
     const id = String(body.id || "").trim();
@@ -296,7 +304,9 @@ export async function DELETE(request: Request) {
     if (!id) {
       return NextResponse.json({ error: "Session id is required." }, { status: 400 });
     }
-    const { userId } = getAuthInfo(request);
+    const auth = getAuthInfo(request);
+    if (!auth) return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    const { userId } = auth;
     const sql = await ensureTable();
     await sql.query(`DELETE FROM class_sessions WHERE id = $1 AND teacher_id = $2`, [id, userId]);
     return NextResponse.json({ success: true });

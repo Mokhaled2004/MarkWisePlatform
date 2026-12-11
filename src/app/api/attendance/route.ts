@@ -23,7 +23,7 @@ async function ensureTable() {
   return sql;
 }
 
-function getAuthInfo(request: Request): { userId: string; role: string } {
+function getAuthInfo(request: Request): { userId: string; role: string } | null {
   const authHeader = request.headers.get("authorization");
   if (authHeader && authHeader.startsWith("Bearer ")) {
     const payload = verifyToken(authHeader.replace("Bearer ", "").trim());
@@ -31,15 +31,19 @@ function getAuthInfo(request: Request): { userId: string; role: string } {
       return { userId: payload.sub, role: payload.role || "teacher" };
     }
   }
-  return { userId: "default-teacher", role: "teacher" };
+  return null;
 }
 
 export async function GET(request: Request) {
   try {
+    const auth = getAuthInfo(request);
+    if (!auth) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    const { userId: teacherId, role } = auth;
     const { searchParams } = new URL(request.url);
     const date = (searchParams.get("date") || "").trim();
     const cohortId = searchParams.get("cohort_id");
-    const { userId: teacherId, role } = getAuthInfo(request);
 
     const sql = await ensureTable();
 
@@ -205,7 +209,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { userId: teacherId, role } = getAuthInfo(request);
+    const auth = getAuthInfo(request);
+    if (!auth) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    const { userId: teacherId, role } = auth;
     if (role === "student") {
       return NextResponse.json({ error: "Students cannot modify attendance." }, { status: 403 });
     }

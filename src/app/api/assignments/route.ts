@@ -205,6 +205,10 @@ export async function GET(request: Request) {
       }
     }
 
+    if (!userId) {
+      return NextResponse.json({ error: "Authentication required.", assignments: [] }, { status: 401 });
+    }
+
     // Students and Parents only see assignments from enrolled cohorts
     let enrolledCohortIds: string[] | null = null;
     if (userRole === "student" && userId) {
@@ -267,10 +271,11 @@ export async function GET(request: Request) {
         } else {
           conditions.push(inArray(assignments.cohort_id, enrolledCohortIds));
         }
-      } else if (cohortId) {
-        conditions.push(eq(assignments.cohort_id, cohortId));
-      } else if (userId) {
+      } else {
         conditions.push(eq(assignments.teacher_id, userId));
+        if (cohortId) {
+          conditions.push(eq(assignments.cohort_id, cohortId));
+        }
       }
 
       if (typeParam === "exam_quiz" || typeParam === "exams") {
@@ -349,7 +354,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const authHeader = request.headers.get("authorization");
-    let teacherId = "usr_teacher_default";
+    let teacherId: string | null = null;
 
     if (authHeader && authHeader.startsWith("Bearer ")) {
       const token = authHeader.replace("Bearer ", "").trim();
@@ -359,21 +364,15 @@ export async function POST(request: Request) {
       }
     }
 
-    // Ensure teacherId is valid in users table
-    let validTeacherId = "usr_teacher_default";
-    try {
-      const userCheck = await db.select({ id: users.id }).from(users).where(eq(users.id, teacherId)).limit(1);
-      if (userCheck.length > 0) {
-        validTeacherId = userCheck[0].id;
-      } else {
-        const firstUser = await db.select({ id: users.id }).from(users).limit(1);
-        if (firstUser.length > 0) {
-          validTeacherId = firstUser[0].id;
-        }
-      }
-    } catch {
-      validTeacherId = "usr_teacher_default";
+    if (!teacherId) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
     }
+
+    const userCheck = await db.select({ id: users.id }).from(users).where(eq(users.id, teacherId)).limit(1);
+    if (userCheck.length === 0) {
+      return NextResponse.json({ error: "Teacher account not found." }, { status: 401 });
+    }
+    const validTeacherId = userCheck[0].id;
 
     const body = await request.json();
     const {
@@ -413,11 +412,6 @@ export async function POST(request: Request) {
 
     const targetCohort = cohortRows[0];
     const inheritedSubjectCode = targetCohort.subject_code;
-
-    // Use authenticated teacher if provided, otherwise inherit the cohort creator's teacher_id
-    if (!authHeader && targetCohort.teacher_id) {
-      validTeacherId = targetCohort.teacher_id;
-    }
 
     // Generate unique short code: e.g. EXAM-0580-4D9A, QUIZ-0580-..., PP-..., HW-...
     const cleanSubject = inheritedSubjectCode.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 4) || "IGCSE";
@@ -520,6 +514,18 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const authHeader = request.headers.get("authorization");
+    let userId: string | null = null;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const payload = verifyToken(authHeader.replace("Bearer ", "").trim());
+      if (payload?.sub) {
+        userId = payload.sub;
+      }
+    }
+    if (!userId) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const codeParam = searchParams.get("code");
     const cleanCode = codeParam ? decodeURIComponent(codeParam).trim().toUpperCase() : "";
@@ -532,7 +538,12 @@ export async function DELETE(request: Request) {
       return await db
         .select({ id: assignments.id })
         .from(assignments)
-        .where(sql`UPPER(TRIM(${assignments.access_code})) = ${cleanCode}`)
+        .where(
+          and(
+            sql`UPPER(TRIM(${assignments.access_code})) = ${cleanCode}`,
+            eq(assignments.teacher_id, userId!)
+          )
+        )
         .limit(1);
     });
 

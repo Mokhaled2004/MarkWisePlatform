@@ -23,11 +23,9 @@ export function CohortCard({ cohort, onViewRoster }: CohortCardProps) {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const handleToggleActive = () => {
-    if (isActive) {
-      setActiveCohortId(null); // Return to All Cohorts
-    } else {
-      setActiveCohortId(cohort.id); // Activate this cohort
+  const handleActivate = () => {
+    if (!isActive) {
+      setActiveCohortId(cohort.id); // Activate this cohort once
     }
   };
 
@@ -111,14 +109,16 @@ export function CohortCard({ cohort, onViewRoster }: CohortCardProps) {
       {/* Action Buttons */}
       <div className="flex items-center gap-2 pt-1">
         <button
-          onClick={handleToggleActive}
-          className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition-all cursor-pointer ${
+          type="button"
+          onClick={handleActivate}
+          disabled={isActive}
+          className={`flex-1 py-2 px-3 rounded-full text-xs font-bold transition-all ${
             isActive
-              ? "bg-secondary text-white hover:bg-[#1a1020]"
-              : "bg-surface hover:bg-background border border-border text-foreground"
+              ? "bg-secondary text-white cursor-default opacity-95"
+              : "bg-surface hover:bg-background border border-border text-foreground cursor-pointer"
           }`}
         >
-          {isActive ? "Clear Active Filter" : "Activate Dashboard"}
+          {isActive ? "Active ✓" : "Activate Dashboard"}
         </button>
 
         {!isStudent && (

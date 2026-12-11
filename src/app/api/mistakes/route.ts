@@ -26,6 +26,10 @@ export async function GET(request: Request) {
       }
     }
 
+    if (!userId) {
+      return NextResponse.json({ error: "Authentication required.", mistakes: [], timeline: [], total: 0 }, { status: 401 });
+    }
+
     let parentStudentIds: string[] | null = null;
     if (userId && userRole === "parent") {
       parentStudentIds = await getParentActiveStudentIds(userId);

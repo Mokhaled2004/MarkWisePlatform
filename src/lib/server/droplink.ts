@@ -2,12 +2,13 @@ import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
-import { saveCohortSubmissionFile } from "@/lib/server/storage";
+import { deleteSubmissionFile, saveCohortSubmissionFile } from "@/lib/server/storage";
 import { resolveCohortSlugById } from "@/lib/server/cohort-paths";
 import {
   assignments,
+  mistakeResolutions,
   notifications,
   studentSubmissions,
   teacherCohorts,
@@ -151,10 +152,14 @@ export async function handleDropLinkSubmit(request: Request, cleanCode: string) 
     }
   }
 
-  // Prevent duplicate submission by the same student for this assignment
+  // Check for an existing submission by the same student for this assignment
   const existingSub = await withDbRetry(async () => {
     return await db
-      .select({ id: studentSubmissions.id })
+      .select({
+        id: studentSubmissions.id,
+        file_path: studentSubmissions.file_path,
+        report_data: studentSubmissions.report_data,
+      })
       .from(studentSubmissions)
       .where(
         and(
@@ -165,10 +170,11 @@ export async function handleDropLinkSubmit(request: Request, cleanCode: string) 
       .limit(1);
   });
 
-  if (existingSub.length > 0) {
+  const existing = existingSub[0] || null;
+  if (existing && isLate) {
     return NextResponse.json(
-      { error: "You have already submitted your work for this assignment." },
-      { status: 409 }
+      { error: "The due date has passed, so your existing submission can no longer be replaced." },
+      { status: 403 }
     );
   }
 
@@ -199,6 +205,70 @@ export async function handleDropLinkSubmit(request: Request, cleanCode: string) 
     bytes,
     contentType: file.type || "application/pdf",
   });
+
+  // If replacing an existing submission before the deadline, clean up old file, old grade/report, and mistake resolutions
+  if (existing) {
+    await deleteSubmissionFile(existing.file_path).catch((err) =>
+      console.warn("[Replace Submission] Old file cleanup warning:", err)
+    );
+
+    if (existing.report_data && typeof existing.report_data === "object") {
+      const rd = existing.report_data as Record<string, unknown>;
+      for (const key of ["report_pdf_path", "annotated_pdf_path", "annotated_pdf_key", "pdf_path"]) {
+        if (typeof rd[key] === "string" && rd[key]) {
+          await deleteSubmissionFile(rd[key] as string).catch(() => {});
+        }
+      }
+    }
+
+    await withDbRetry(async () => {
+      await db
+        .delete(mistakeResolutions)
+        .where(like(mistakeResolutions.mistake_id, `${existing.id}_%`));
+    }).catch(() => {});
+
+    const updated = await withDbRetry(async () => {
+      return await db
+        .update(studentSubmissions)
+        .set({
+          file_path: relativeFilePath,
+          total_marks_available: asg.total_marks || 75,
+          total_marks_awarded: 0,
+          percentage: "0%",
+          grade: "PENDING",
+          report_data: {},
+          teacher_feedback: null,
+          teacher_score_override: null,
+          submission_status: "PENDING_GRADING",
+          is_late: false,
+          created_at: now,
+        })
+        .where(eq(studentSubmissions.id, existing.id))
+        .returning();
+    });
+
+    if (asg.teacher_id) {
+      await withDbRetry(async () => {
+        await db.insert(notifications).values({
+          id: `notif_${crypto.randomUUID()}`,
+          user_id: asg.teacher_id,
+          title: "Submission Replaced",
+          message: `${studentName} replaced their submission for "${asg.title}" (${cohortName}). Re-queued for grading.`,
+          type: "info",
+          link: "/dashboard/grading",
+          is_read: false,
+          created_at: now,
+        });
+      }).catch(() => {});
+    }
+
+    return NextResponse.json({
+      success: true,
+      replaced: true,
+      submission: updated[0],
+      message: "Previous submission and old report removed. New PDF queued for grading.",
+    });
+  }
 
   const subId = `sub_${crypto.randomUUID()}`;
   const inserted = await withDbRetry(async () => {

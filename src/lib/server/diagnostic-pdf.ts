@@ -940,3 +940,229 @@ export async function buildDiagnosticReportPdfBytes(
 
   return await pdf.save();
 }
+
+export async function buildParentReportPdfBytes(
+  report: Record<string, any>,
+  teacherFeedback?: string | null
+): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  const fonts: FontSet = {
+    reg: await pdf.embedFont(StandardFonts.Helvetica),
+    bold: await pdf.embedFont(StandardFonts.HelveticaBold),
+    italic: await pdf.embedFont(StandardFonts.HelveticaOblique),
+  };
+
+  const page = pdf.addPage([A4_W, A4_H]);
+  let y = A4_H - MARGIN_TOP;
+
+  const studentName = sanitizeWinAnsi(report.student_name || "Student");
+  const candidateNo = sanitizeWinAnsi(report.candidate_number || "N/A");
+  const paperTitle = sanitizeWinAnsi(report.paper_title || "Examination Paper");
+  const paperCode = sanitizeWinAnsi(report.paper_code || "WST01");
+  const subDate = sanitizeWinAnsi(report.submission_time || "N/A");
+  const awarded = Number(report.total_marks_awarded || 0);
+  const avail = Math.max(1, Number(report.total_marks_available || 75));
+  const pct = sanitizeWinAnsi(report.percentage || `${Math.round((awarded / avail) * 100)}%`);
+  const grade = sanitizeWinAnsi(report.grade || "N/A");
+
+  // Header Banner
+  page.drawRectangle({
+    x: MARGIN_X,
+    y: y - 56,
+    width: CONTENT_W,
+    height: 56,
+    color: C_NAVY,
+  });
+  page.drawText("MarkWise Parent Progress Summary", {
+    x: MARGIN_X + 16,
+    y: y - 24,
+    size: 16,
+    font: fonts.bold,
+    color: C_WHITE,
+  });
+  page.drawText(`${paperTitle} (${paperCode})`, {
+    x: MARGIN_X + 16,
+    y: y - 42,
+    size: 9.5,
+    font: fonts.reg,
+    color: hexRgb("#cbd5e1"),
+  });
+  y -= 72;
+
+  // Student Info + Score Summary Strip
+  const boxW = (CONTENT_W - 18) / 4;
+  const cards = [
+    { label: "STUDENT", val: studentName, sub: `Candidate: ${candidateNo}` },
+    { label: "SCORE", val: `${awarded} / ${avail}`, sub: `Submitted: ${subDate}` },
+    { label: "PERCENTAGE", val: pct, sub: "Overall Attainment" },
+    { label: "EST. GRADE", val: grade, sub: "MarkWise Assessment" },
+  ];
+
+  cards.forEach((c, idx) => {
+    const xPos = MARGIN_X + idx * (boxW + 6);
+    drawBox(page, xPos, y, boxW, 52, C_BG_LIGHT, C_BORDER);
+    page.drawText(c.label, {
+      x: xPos + 10,
+      y: y - 14,
+      size: 7.2,
+      font: fonts.bold,
+      color: C_MUTED,
+    });
+    page.drawText(sanitizeWinAnsi(c.val).slice(0, 18), {
+      x: xPos + 10,
+      y: y - 31,
+      size: 12.5,
+      font: fonts.bold,
+      color: C_NAVY,
+    });
+    page.drawText(sanitizeWinAnsi(c.sub).slice(0, 22), {
+      x: xPos + 10,
+      y: y - 44,
+      size: 7,
+      font: fonts.reg,
+      color: C_MUTED,
+    });
+  });
+  y -= 70;
+
+  // Question Breakdown Compact Table
+  const questions: any[] = Array.isArray(report.questions) ? report.questions : [];
+  if (questions.length > 0) {
+    page.drawText("Question Performance Breakdown", {
+      x: MARGIN_X,
+      y: y - 12,
+      size: 11,
+      font: fonts.bold,
+      color: C_SLATE_DARK,
+    });
+    y -= 20;
+
+    const colQ = 64;
+    const colTopic = 220;
+    const colScore = 76;
+    const colNote = CONTENT_W - colQ - colTopic - colScore;
+
+    drawBox(page, MARGIN_X, y, CONTENT_W, 20, C_BG_HEAD, C_BORDER);
+    page.drawText("Question", { x: MARGIN_X + 8, y: y - 13, size: 8, font: fonts.bold, color: C_NAVY });
+    page.drawText("Topic / Skill", { x: MARGIN_X + colQ + 8, y: y - 13, size: 8, font: fonts.bold, color: C_NAVY });
+    page.drawText("Score", { x: MARGIN_X + colQ + colTopic + 8, y: y - 13, size: 8, font: fonts.bold, color: C_NAVY });
+    page.drawText("Summary", { x: MARGIN_X + colQ + colTopic + colScore + 8, y: y - 13, size: 8, font: fonts.bold, color: C_NAVY });
+    y -= 20;
+
+    for (const q of questions.slice(0, 12)) {
+      if (y < MARGIN_BOTTOM + 140) break;
+      const qAwarded = Number(q.marks_awarded ?? q.awarded ?? 0);
+      const qAvail = Math.max(1, Number(q.marks_available ?? q.total_marks ?? 1));
+      const rowBg = qAwarded >= qAvail ? C_BG_GREEN : qAwarded === 0 ? C_BG_ROSE : C_BG_AMBER;
+      const scoreColor = qAwarded >= qAvail ? C_TEXT_GREEN : qAwarded === 0 ? C_TEXT_ROSE : C_AMBER_TEXT;
+
+      drawBox(page, MARGIN_X, y, CONTENT_W, 20, rowBg, C_GRID);
+      page.drawText(sanitizeWinAnsi(`Q${q.question_number ?? q.q_num ?? "?"}`), {
+        x: MARGIN_X + 8,
+        y: y - 13,
+        size: 8.2,
+        font: fonts.bold,
+        color: C_NAVY,
+      });
+      page.drawText(sanitizeWinAnsi(q.topic || q.title || "Problem Solving").slice(0, 38), {
+        x: MARGIN_X + colQ + 8,
+        y: y - 13,
+        size: 8,
+        font: fonts.reg,
+        color: C_BODY,
+      });
+      page.drawText(`${qAwarded} / ${qAvail}`, {
+        x: MARGIN_X + colQ + colTopic + 8,
+        y: y - 13,
+        size: 8.2,
+        font: fonts.bold,
+        color: scoreColor,
+      });
+      const statusText =
+        qAwarded >= qAvail
+          ? "Full marks achieved"
+          : qAwarded === 0
+          ? "Needs review"
+          : "Partial credit";
+      page.drawText(statusText, {
+        x: MARGIN_X + colQ + colTopic + colScore + 8,
+        y: y - 13,
+        size: 8,
+        font: fonts.reg,
+        color: C_BODY,
+      });
+      y -= 20;
+    }
+    y -= 16;
+  }
+
+  // Strengths & Focus Areas
+  const strengths = sanitizeWinAnsi(
+    report.overall_strengths ||
+      report.strengths ||
+      "Demonstrates foundational understanding of core methods."
+  );
+  const focus = sanitizeWinAnsi(
+    report.areas_for_improvement ||
+      report.weaknesses ||
+      report.overall_feedback ||
+      "Review lost marks in the full diagnostic report and practice similar past-paper questions."
+  );
+
+  const halfW = (CONTENT_W - 10) / 2;
+  const sLines = wrapText(strengths, fonts.reg, 8.5, halfW - 20).slice(0, 6);
+  const fLines = wrapText(focus, fonts.reg, 8.5, halfW - 20).slice(0, 6);
+  const cardH = Math.max(70, Math.max(sLines.length, fLines.length) * 12 + 34);
+
+  if (y - cardH > MARGIN_BOTTOM + 70) {
+    drawBox(page, MARGIN_X, y, halfW, cardH, C_BG_GREEN, C_GRID);
+    page.drawText("Key Strengths", { x: MARGIN_X + 10, y: y - 16, size: 9, font: fonts.bold, color: C_TEXT_GREEN });
+    sLines.forEach((ln, i) => {
+      page.drawText(ln, { x: MARGIN_X + 10, y: y - 32 - i * 12, size: 8.5, font: fonts.reg, color: C_BODY });
+    });
+
+    drawBox(page, MARGIN_X + halfW + 10, y, halfW, cardH, C_BG_AMBER, C_GRID);
+    page.drawText("Priority Focus Areas", { x: MARGIN_X + halfW + 20, y: y - 16, size: 9, font: fonts.bold, color: C_AMBER_TEXT });
+    fLines.forEach((ln, i) => {
+      page.drawText(ln, { x: MARGIN_X + halfW + 20, y: y - 32 - i * 12, size: 8.5, font: fonts.reg, color: C_BODY });
+    });
+    y -= cardH + 16;
+  }
+
+  // Teacher Feedback Box
+  const fbText = sanitizeWinAnsi(
+    teacherFeedback ||
+      report.teacher_feedback ||
+      "No additional teacher notes added yet."
+  );
+  const fbLines = wrapText(fbText, fonts.reg, 8.8, CONTENT_W - 24).slice(0, 5);
+  const fbH = Math.max(54, fbLines.length * 12.5 + 32);
+  if (y - fbH > MARGIN_BOTTOM) {
+    drawBox(page, MARGIN_X, y, CONTENT_W, fbH, C_BG_SUBHEAD, C_BORDER);
+    page.drawText("Teacher Note for Parents", {
+      x: MARGIN_X + 12,
+      y: y - 16,
+      size: 9,
+      font: fonts.bold,
+      color: C_NAVY,
+    });
+    fbLines.forEach((ln, i) => {
+      page.drawText(ln, {
+        x: MARGIN_X + 12,
+        y: y - 32 - i * 12.5,
+        size: 8.8,
+        font: fonts.reg,
+        color: C_BODY,
+      });
+    });
+  }
+
+  stampHeaderAndFooter(
+    [page],
+    fonts,
+    `MarkWise Parent Summary - ${studentName}`,
+    "Generated by MarkWise Assessment Platform"
+  );
+
+  return await pdf.save();
+}

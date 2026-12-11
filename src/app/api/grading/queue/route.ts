@@ -19,6 +19,10 @@ export async function GET(request: Request) {
       }
     }
 
+    if (!teacherId) {
+      return NextResponse.json({ error: "Authentication required.", queue: [] }, { status: 401 });
+    }
+
     const rows = await withDbRetry(async () => {
       const conditions = [];
 

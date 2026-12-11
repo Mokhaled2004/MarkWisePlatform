@@ -12,6 +12,7 @@ import { OfflineScanUploadModal } from "@/components/assignments/OfflineScanUplo
 import { WorkedSolutionsModal } from "@/components/reports/WorkedSolutionsModal";
 import type { ResourceItem } from "@/components/assignments/ResourceAttachmentsEditor";
 import { CatLoader } from "@/components/ui/CatLoader";
+import { ConfirmDeleteModal } from "@/components/ui/ConfirmDeleteModal";
 
 interface ClassifiedItem {
   id: string;
@@ -58,6 +59,8 @@ export default function ClassifiedPage() {
   const [rosterModalItem, setRosterModalItem] = useState<ClassifiedItem | null>(null);
   const [offlineUploadItem, setOfflineUploadItem] = useState<ClassifiedItem | null>(null);
   const [solutionsTarget, setSolutionsTarget] = useState<{ paperId: string; title: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ClassifiedItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Copy URL state helper
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -124,17 +127,27 @@ export default function ClassifiedPage() {
     }
   };
 
-  const handleDeleteItem = async (item: ClassifiedItem) => {
-    if (!window.confirm(`Delete "${item.title}" and all its submissions?`)) return;
+  const handleDeleteItem = (item: ClassifiedItem) => {
+    setDeleteTarget(item);
+  };
+
+  const confirmDeleteItem = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
     try {
-      const res = await fetch(`/api/assignments?code=${encodeURIComponent(item.access_code)}`, {
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const res = await fetch(`/api/assignments?code=${encodeURIComponent(deleteTarget.access_code)}`, {
         method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error("Failed to delete");
-      toast.info("Deleted", item.title);
+      toast.info("Deleted", deleteTarget.title);
+      setDeleteTarget(null);
       fetchClassified();
     } catch {
       toast.error("Delete Failed", "Could not delete this item.");
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -499,16 +512,27 @@ export default function ClassifiedPage() {
                         <span>In-Person Task &bull; No Online Upload</span>
                       </div>
                     ) : item.my_submission ? (
-                      <div className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 text-xs font-bold select-none cursor-default">
-                        <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                        </svg>
-                        <span>
-                          {item.my_submission.submission_status === "GRADED" ||
-                          item.my_submission.submission_status === "AI_GRADED"
-                            ? `Submitted • Graded (${item.my_submission.total_marks_awarded ?? 0}/${item.my_submission.total_marks_available ?? item.total_marks})`
-                            : "Submitted • Pending Grading"}
-                        </span>
+                      <div className="w-full flex items-center gap-2">
+                        <div className="flex-1 min-w-0 flex items-center justify-center gap-2 px-3 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 text-xs font-bold select-none cursor-default">
+                          <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                          </svg>
+                          <span className="truncate">
+                            {item.my_submission.submission_status === "GRADED" ||
+                            item.my_submission.submission_status === "AI_GRADED"
+                              ? `Submitted • Graded (${item.my_submission.total_marks_awarded ?? 0}/${item.my_submission.total_marks_available ?? item.total_marks})`
+                              : "Submitted • Pending Grading"}
+                          </span>
+                        </div>
+                        {!isDue && item.is_active && (
+                          <Link
+                            href={`/submit/${item.access_code}`}
+                            className="px-3.5 py-2 rounded-full bg-surface hover:bg-background border border-border text-xs font-bold text-foreground transition-colors shrink-0"
+                            title="Replace submitted PDF before due date"
+                          >
+                            Replace PDF
+                          </Link>
+                        )}
                       </div>
                     ) : !item.is_active ? (
                       <span className="w-full py-2 rounded-full bg-surface-hover border border-border text-muted text-xs font-bold text-center select-none cursor-not-allowed">
@@ -672,12 +696,22 @@ export default function ClassifiedPage() {
                               In-Person &bull; No Upload
                             </span>
                           ) : item.my_submission ? (
-                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 text-[11px] font-bold select-none cursor-default">
-                              {item.my_submission.submission_status === "GRADED" ||
-                              item.my_submission.submission_status === "AI_GRADED"
-                                ? `Submitted (${item.my_submission.total_marks_awarded ?? 0}/${item.my_submission.total_marks_available ?? item.total_marks})`
-                                : "Submitted"}
-                            </span>
+                            <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
+                              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 text-[11px] font-bold select-none cursor-default">
+                                {item.my_submission.submission_status === "GRADED" ||
+                                item.my_submission.submission_status === "AI_GRADED"
+                                  ? `Submitted (${item.my_submission.total_marks_awarded ?? 0}/${item.my_submission.total_marks_available ?? item.total_marks})`
+                                  : "Submitted"}
+                              </span>
+                              {!isDue && item.is_active && (
+                                <Link
+                                  href={`/submit/${item.access_code}`}
+                                  className="px-2.5 py-1 rounded-full bg-surface hover:bg-background border border-border text-[11px] font-bold text-foreground transition-colors"
+                                >
+                                  Replace PDF
+                                </Link>
+                              )}
+                            </div>
                           ) : !item.is_active ? (
                             <span className="text-[11px] font-bold text-muted">Closed</span>
                           ) : isDue && !item.allow_late ? (
@@ -752,6 +786,17 @@ export default function ClassifiedPage() {
         onClose={() => setSolutionsTarget(null)}
         paperId={solutionsTarget?.paperId || null}
         title={solutionsTarget?.title || ""}
+      />
+
+      <ConfirmDeleteModal
+        isOpen={!!deleteTarget}
+        onClose={() => !isDeleting && setDeleteTarget(null)}
+        onConfirm={confirmDeleteItem}
+        title="Delete Classified / Past Paper?"
+        itemName={deleteTarget?.title}
+        description="All student submissions, uploaded PDFs, and grading reports for this task will be permanently deleted."
+        confirmLabel="Delete"
+        isDeleting={isDeleting}
       />
     </div>
   );

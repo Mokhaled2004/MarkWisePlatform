@@ -4,6 +4,59 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CatLoader } from "@/components/ui/CatLoader";
 import { useToast } from "@/lib/context/NotificationContext";
+import { useAuth } from "@/lib/context/AuthContext";
+
+function gradeFromPct(pctNum: number): string {
+  return pctNum >= 90
+    ? "A*"
+    : pctNum >= 80
+    ? "A"
+    : pctNum >= 70
+    ? "B"
+    : pctNum >= 60
+    ? "C"
+    : pctNum >= 50
+    ? "D"
+    : "U";
+}
+
+function recomputeReportTotals(reportObj: Record<string, any>, fallbackTotalAvail: number): Record<string, any> {
+  const next = { ...reportObj };
+  const qs: any[] = Array.isArray(next.questions) ? next.questions.map((q) => ({ ...q })) : [];
+  let sumAwarded = 0;
+
+  for (const q of qs) {
+    if (q.paper_info !== undefined || q.matched !== undefined) {
+      const g = { ...(q.grading || {}) };
+      if (Array.isArray(g.parts_grading) && g.parts_grading.length > 0) {
+        g.parts_grading = g.parts_grading.map((pt: any) => ({ ...pt }));
+        g.student_marks_awarded = g.parts_grading.reduce(
+          (acc: number, pt: any) => acc + Number(pt.marks_awarded ?? 0),
+          0
+        );
+      }
+      q.grading = g;
+      sumAwarded += Number(g.student_marks_awarded ?? 0);
+    } else {
+      if (Array.isArray(q.parts) && q.parts.length > 0) {
+        q.parts = q.parts.map((pt: any) => ({ ...pt }));
+        q.marks_awarded = q.parts.reduce(
+          (acc: number, pt: any) => acc + Number(pt.marks_awarded ?? 0),
+          0
+        );
+      }
+      sumAwarded += Number(q.marks_awarded ?? 0);
+    }
+  }
+
+  const avail = Math.max(1, Number(next.total_marks_available || fallbackTotalAvail || 75));
+  const pctNum = Math.round((sumAwarded / avail) * 100);
+  next.questions = qs;
+  next.total_marks_awarded = sumAwarded;
+  next.percentage = `${pctNum}%`;
+  next.grade = gradeFromPct(pctNum);
+  return next;
+}
 
 interface ReportReviewModalProps {
   isOpen: boolean;
@@ -39,9 +92,15 @@ export function ReportReviewModal({
   reportData,
 }: ReportReviewModalProps) {
   const { toast } = useToast();
+  const { isTeacher } = useAuth();
   const [overrideScore, setOverrideScore] = useState<string>("");
   const [feedback, setFeedback] = useState<string>("");
+  const [draftReport, setDraftReport] = useState<Record<string, any> | null>(null);
+  const [hasQuestionEdits, setHasQuestionEdits] = useState(false);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const canEdit = Boolean(submissionId && isTeacher);
 
   useEffect(() => {
     setOverrideScore(
@@ -50,7 +109,79 @@ export function ReportReviewModal({
         : String(totalAwarded)
     );
     setFeedback(teacherFeedback || "");
-  }, [teacherScoreOverride, teacherFeedback, totalAwarded, isOpen]);
+    setDraftReport(reportData ? JSON.parse(JSON.stringify(reportData)) : null);
+    setHasQuestionEdits(false);
+    setEditingKey(null);
+  }, [teacherScoreOverride, teacherFeedback, totalAwarded, reportData, isOpen]);
+
+  const updatePartField = (
+    qIdx: number,
+    pIdx: number,
+    isAuto: boolean,
+    patch: { marks_awarded?: number; feedback?: string }
+  ) => {
+    setDraftReport((prev) => {
+      if (!prev || !Array.isArray(prev.questions)) return prev;
+      const cloned = JSON.parse(JSON.stringify(prev));
+      const q = cloned.questions[qIdx];
+      if (!q) return prev;
+      const partsArr = isAuto ? q.grading?.parts_grading : q.parts;
+      if (!Array.isArray(partsArr) || !partsArr[pIdx]) return prev;
+
+      const part = partsArr[pIdx];
+      const maxM = Number(part.marks_available ?? part.marks ?? 999);
+      if (patch.marks_awarded !== undefined && !Number.isNaN(patch.marks_awarded)) {
+        part.marks_awarded = Math.max(0, Math.min(maxM, patch.marks_awarded));
+      }
+      if (patch.feedback !== undefined) {
+        part.feedback = patch.feedback;
+        if ("comment" in part) part.comment = patch.feedback;
+        part.teacher_edited = true;
+      }
+
+      const recomputed = recomputeReportTotals(cloned, totalAvailable);
+      setOverrideScore(String(recomputed.total_marks_awarded ?? 0));
+      setHasQuestionEdits(true);
+      return recomputed;
+    });
+  };
+
+  const updateQuestionField = (
+    qIdx: number,
+    isAuto: boolean,
+    patch: { marks_awarded?: number; feedback?: string }
+  ) => {
+    setDraftReport((prev) => {
+      if (!prev || !Array.isArray(prev.questions)) return prev;
+      const cloned = JSON.parse(JSON.stringify(prev));
+      const q = cloned.questions[qIdx];
+      if (!q) return prev;
+
+      if (isAuto) {
+        q.grading = q.grading || {};
+        const maxM = Number(q.grading.total_marks_available ?? q.paper_info?.total_marks ?? 999);
+        if (patch.marks_awarded !== undefined && !Number.isNaN(patch.marks_awarded)) {
+          q.grading.student_marks_awarded = Math.max(0, Math.min(maxM, patch.marks_awarded));
+        }
+        if (patch.feedback !== undefined) {
+          q.grading.question_feedback = patch.feedback;
+        }
+      } else {
+        const maxM = Number(q.total_marks ?? 999);
+        if (patch.marks_awarded !== undefined && !Number.isNaN(patch.marks_awarded)) {
+          q.marks_awarded = Math.max(0, Math.min(maxM, patch.marks_awarded));
+        }
+        if (patch.feedback !== undefined) {
+          q.examiner_feedback = patch.feedback;
+        }
+      }
+
+      const recomputed = recomputeReportTotals(cloned, totalAvailable);
+      setOverrideScore(String(recomputed.total_marks_awarded ?? 0));
+      setHasQuestionEdits(true);
+      return recomputed;
+    });
+  };
 
   const handleSaveReview = async () => {
     if (!submissionId) {
@@ -63,6 +194,13 @@ export function ReportReviewModal({
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
+      const payloadReport = draftReport
+        ? {
+            ...draftReport,
+            teacher_feedback: feedback,
+          }
+        : undefined;
+
       const res = await fetch(`/api/reports`, {
         method: "PATCH",
         headers,
@@ -71,13 +209,14 @@ export function ReportReviewModal({
           teacher_score_override: overrideScore !== "" ? Number(overrideScore) : null,
           teacher_feedback: feedback,
           submission_status: "REVIEWED",
+          ...(hasQuestionEdits && payloadReport ? { report_data: payloadReport } : {}),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Failed to save review");
       }
-      toast.success("Review Saved", `${studentName}'s paper marked as Reviewed.`);
+      toast.success("Review Saved", `${studentName}'s paper and question adjustments saved.`);
       onSaved?.();
       onClose();
     } catch (err: unknown) {
@@ -87,10 +226,20 @@ export function ReportReviewModal({
     }
   };
 
-  const isAutoMode = reportData?.grading_mode === "auto" || (Array.isArray(reportData?.questions) && reportData.questions[0]?.paper_info !== undefined);
-  const questions: any[] = Array.isArray(reportData?.questions) ? reportData.questions : [];
-  const strengths: string[] = Array.isArray(reportData?.strengths_summary) ? reportData.strengths_summary : [];
-  const improvements: string[] = Array.isArray(reportData?.improvement_summary) ? reportData.improvement_summary : [];
+  const activeReport = draftReport || reportData;
+  const isAutoMode = activeReport?.grading_mode === "auto" || (Array.isArray(activeReport?.questions) && activeReport.questions[0]?.paper_info !== undefined);
+  const questions: any[] = Array.isArray(activeReport?.questions) ? activeReport.questions : [];
+  const strengths: string[] = Array.isArray(activeReport?.strengths_summary) ? activeReport.strengths_summary : [];
+  const improvements: string[] = Array.isArray(activeReport?.improvement_summary) ? activeReport.improvement_summary : [];
+
+  const displayAwarded = hasQuestionEdits
+    ? Number(activeReport?.total_marks_awarded ?? totalAwarded)
+    : overrideScore !== "" && !Number.isNaN(Number(overrideScore))
+    ? Number(overrideScore)
+    : totalAwarded;
+  const displayPctNum = Math.round((displayAwarded / Math.max(1, totalAvailable)) * 100);
+  const displayPct = hasQuestionEdits || Number(overrideScore) !== totalAwarded ? `${displayPctNum}%` : percentage;
+  const displayGrade = hasQuestionEdits || Number(overrideScore) !== totalAwarded ? gradeFromPct(displayPctNum) : grade;
 
   return (
     <AnimatePresence>
@@ -148,7 +297,7 @@ export function ReportReviewModal({
               {submissionId && (
                 <div className="flex items-center gap-2 shrink-0 self-start sm:self-center flex-wrap">
                   <a
-                    href={`/api/corrections/reports/${encodeURIComponent(submissionId)}/parent-pdf`}
+                    href={`/api/reports/${encodeURIComponent(submissionId)}/parent-pdf`}
                     download
                     className="px-3.5 py-2 rounded-full bg-primary hover:bg-primary/90 text-white text-xs font-extrabold shadow-xs transition-all inline-flex items-center gap-1.5"
                     title="Simple 1-page Parent Summary PDF"
@@ -156,7 +305,7 @@ export function ReportReviewModal({
                     <span>Parent PDF</span>
                   </a>
                   <a
-                    href={`/api/corrections/reports/${encodeURIComponent(submissionId)}/pdf`}
+                    href={`/api/reports/${encodeURIComponent(submissionId)}/pdf`}
                     download
                     className="px-3.5 py-2 rounded-full bg-secondary hover:bg-[#1a1020] text-white text-xs font-bold shadow-xs transition-all inline-flex items-center gap-1.5"
                   >
@@ -174,16 +323,16 @@ export function ReportReviewModal({
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/60">Marks</p>
                 <p className="text-xl sm:text-2xl font-black mt-0.5">
-                  {totalAwarded} <span className="text-sm font-semibold text-white/60">/ {totalAvailable}</span>
+                  {displayAwarded} <span className="text-sm font-semibold text-white/60">/ {totalAvailable}</span>
                 </p>
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/60">Percentage</p>
-                <p className="text-xl sm:text-2xl font-black text-primary mt-0.5">{percentage}</p>
+                <p className="text-xl sm:text-2xl font-black text-primary mt-0.5">{displayPct}</p>
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-white/60">Grade</p>
-                <p className="text-xl sm:text-2xl font-black mt-0.5">{grade}</p>
+                <p className="text-xl sm:text-2xl font-black mt-0.5">{displayGrade}</p>
               </div>
             </div>
 
@@ -270,32 +419,120 @@ export function ReportReviewModal({
                           </div>
 
                           {matched && (
-                            <span className="px-3 py-1 rounded-full bg-secondary text-white text-xs font-extrabold shrink-0">
-                              {awarded} / {avail} pts
-                            </span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="px-3 py-1 rounded-full bg-secondary text-white text-xs font-extrabold">
+                                {awarded} / {avail} pts
+                              </span>
+                              {canEdit && parts.length === 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingKey(editingKey === `q-${idx}` ? null : `q-${idx}`)
+                                  }
+                                  className="px-2.5 py-1 rounded-full bg-surface border border-border text-[10px] font-bold text-foreground hover:border-primary cursor-pointer"
+                                >
+                                  {editingKey === `q-${idx}` ? "Done" : "Edit"}
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
 
-                        {g.question_feedback && (
+                        {canEdit && editingKey === `q-${idx}` && (
+                          <div className="p-3 rounded-xl bg-surface border border-primary/30 space-y-2">
+                            <div className="flex items-center gap-3">
+                              <label className="text-[11px] font-bold text-muted shrink-0">
+                                Marks (0–{avail}):
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                max={avail}
+                                value={awarded}
+                                onChange={(e) =>
+                                  updateQuestionField(idx, true, { marks_awarded: Number(e.target.value) })
+                                }
+                                className="w-20 px-2.5 py-1 rounded-lg bg-background border border-border text-xs font-bold text-foreground"
+                              />
+                            </div>
+                            <textarea
+                              rows={2}
+                              placeholder="Reason for mark change / examiner note..."
+                              value={g.question_feedback || ""}
+                              onChange={(e) =>
+                                updateQuestionField(idx, true, { feedback: e.target.value })
+                              }
+                              className="w-full px-3 py-1.5 rounded-xl bg-background border border-border text-xs text-foreground"
+                            />
+                          </div>
+                        )}
+
+                        {g.question_feedback && editingKey !== `q-${idx}` && (
                           <p className="text-xs text-muted leading-relaxed">{g.question_feedback}</p>
                         )}
 
                         {parts.length > 0 && (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                            {parts.map((pt, pIdx) => (
-                              <div
-                                key={pIdx}
-                                className="p-2.5 rounded-xl bg-surface border border-border/60 text-[11px]"
-                              >
-                                <div className="flex items-center justify-between font-bold text-foreground mb-0.5">
-                                  <span>Part {pt.part_label || pIdx + 1}</span>
-                                  <span className="text-primary">
-                                    {pt.marks_awarded ?? 0}/{pt.marks_available ?? 0}
-                                  </span>
+                            {parts.map((pt, pIdx) => {
+                              const pKey = `q-${idx}-p-${pIdx}`;
+                              const isEditingPart = canEdit && editingKey === pKey;
+                              const maxPart = Number(pt.marks_available ?? 0);
+                              return (
+                                <div
+                                  key={pIdx}
+                                  className="p-2.5 rounded-xl bg-surface border border-border/60 text-[11px]"
+                                >
+                                  <div className="flex items-center justify-between font-bold text-foreground mb-0.5 gap-2">
+                                    <span>Part {pt.part_label || pIdx + 1}</span>
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-primary">
+                                        {pt.marks_awarded ?? 0}/{maxPart}
+                                      </span>
+                                      {canEdit && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setEditingKey(isEditingPart ? null : pKey)}
+                                          className="px-2 py-0.5 rounded-full bg-background border border-border text-[10px] font-bold text-muted hover:text-foreground cursor-pointer"
+                                        >
+                                          {isEditingPart ? "Done" : "Edit"}
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
+                                  {isEditingPart ? (
+                                    <div className="mt-2 space-y-1.5">
+                                      <div className="flex items-center gap-2">
+                                        <span className="text-[10px] font-bold text-muted">Marks:</span>
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          max={maxPart}
+                                          value={pt.marks_awarded ?? 0}
+                                          onChange={(e) =>
+                                            updatePartField(idx, pIdx, true, {
+                                              marks_awarded: Number(e.target.value),
+                                            })
+                                          }
+                                          className="w-16 px-2 py-0.5 rounded-lg bg-background border border-border text-xs font-bold text-foreground"
+                                        />
+                                        <span className="text-[10px] text-muted">/ {maxPart}</span>
+                                      </div>
+                                      <textarea
+                                        rows={2}
+                                        placeholder="Reason for grade change..."
+                                        value={pt.feedback || ""}
+                                        onChange={(e) =>
+                                          updatePartField(idx, pIdx, true, { feedback: e.target.value })
+                                        }
+                                        className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-[11px] text-foreground"
+                                      />
+                                    </div>
+                                  ) : (
+                                    pt.feedback && <p className="text-muted leading-snug">{pt.feedback}</p>
+                                  )}
                                 </div>
-                                {pt.feedback && <p className="text-muted leading-snug">{pt.feedback}</p>}
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>
@@ -320,33 +557,122 @@ export function ReportReviewModal({
                             </span>
                           )}
                         </div>
-                        <span className="px-3 py-1 rounded-full bg-secondary text-white text-xs font-extrabold">
-                          {q.marks_awarded ?? 0} / {q.total_marks ?? 0} pts
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="px-3 py-1 rounded-full bg-secondary text-white text-xs font-extrabold">
+                            {q.marks_awarded ?? 0} / {q.total_marks ?? 0} pts
+                          </span>
+                          {canEdit && parts.length === 0 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setEditingKey(editingKey === `pp-${idx}` ? null : `pp-${idx}`)
+                              }
+                              className="px-2.5 py-1 rounded-full bg-surface border border-border text-[10px] font-bold text-foreground hover:border-primary cursor-pointer"
+                            >
+                              {editingKey === `pp-${idx}` ? "Done" : "Edit"}
+                            </button>
+                          )}
+                        </div>
                       </div>
 
-                      {q.examiner_feedback && (
+                      {canEdit && editingKey === `pp-${idx}` && (
+                        <div className="p-3 rounded-xl bg-surface border border-primary/30 space-y-2">
+                          <div className="flex items-center gap-3">
+                            <label className="text-[11px] font-bold text-muted shrink-0">
+                              Marks (0–{q.total_marks ?? 0}):
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={q.total_marks ?? 0}
+                              value={q.marks_awarded ?? 0}
+                              onChange={(e) =>
+                                updateQuestionField(idx, false, { marks_awarded: Number(e.target.value) })
+                              }
+                              className="w-20 px-2.5 py-1 rounded-lg bg-background border border-border text-xs font-bold text-foreground"
+                            />
+                          </div>
+                          <textarea
+                            rows={2}
+                            placeholder="Reason for mark change / examiner note..."
+                            value={q.examiner_feedback || ""}
+                            onChange={(e) =>
+                              updateQuestionField(idx, false, { feedback: e.target.value })
+                            }
+                            className="w-full px-3 py-1.5 rounded-xl bg-background border border-border text-xs text-foreground"
+                          />
+                        </div>
+                      )}
+
+                      {q.examiner_feedback && editingKey !== `pp-${idx}` && (
                         <p className="text-xs text-muted leading-relaxed">{q.examiner_feedback}</p>
                       )}
 
                       {parts.length > 0 && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                          {parts.map((pt, pIdx) => (
-                            <div
-                              key={pIdx}
-                              className="p-2.5 rounded-xl bg-surface border border-border/60 text-[11px]"
-                            >
-                              <div className="flex items-center justify-between font-bold text-foreground mb-0.5">
-                                <span>Part {pt.part_label || pt.label || pIdx + 1}</span>
-                                <span className="text-primary">
-                                  {pt.marks_awarded ?? 0}/{pt.marks_available ?? pt.marks ?? 0}
-                                </span>
+                          {parts.map((pt, pIdx) => {
+                            const pKey = `pp-${idx}-p-${pIdx}`;
+                            const isEditingPart = canEdit && editingKey === pKey;
+                            const maxPart = Number(pt.marks_available ?? pt.marks ?? 0);
+                            const currentReason = pt.feedback || pt.comment || "";
+                            return (
+                              <div
+                                key={pIdx}
+                                className="p-2.5 rounded-xl bg-surface border border-border/60 text-[11px]"
+                              >
+                                <div className="flex items-center justify-between font-bold text-foreground mb-0.5 gap-2">
+                                  <span>Part {pt.part_label || pt.label || pIdx + 1}</span>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-primary">
+                                      {pt.marks_awarded ?? 0}/{maxPart}
+                                    </span>
+                                    {canEdit && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingKey(isEditingPart ? null : pKey)}
+                                        className="px-2 py-0.5 rounded-full bg-background border border-border text-[10px] font-bold text-muted hover:text-foreground cursor-pointer"
+                                      >
+                                        {isEditingPart ? "Done" : "Edit"}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                                {isEditingPart ? (
+                                  <div className="mt-2 space-y-1.5">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-[10px] font-bold text-muted">Marks:</span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        max={maxPart}
+                                        value={pt.marks_awarded ?? 0}
+                                        onChange={(e) =>
+                                          updatePartField(idx, pIdx, false, {
+                                            marks_awarded: Number(e.target.value),
+                                          })
+                                        }
+                                        className="w-16 px-2 py-0.5 rounded-lg bg-background border border-border text-xs font-bold text-foreground"
+                                      />
+                                      <span className="text-[10px] text-muted">/ {maxPart}</span>
+                                    </div>
+                                    <textarea
+                                      rows={2}
+                                      placeholder="Reason for grade change..."
+                                      value={currentReason}
+                                      onChange={(e) =>
+                                        updatePartField(idx, pIdx, false, { feedback: e.target.value })
+                                      }
+                                      className="w-full px-2.5 py-1.5 rounded-lg bg-background border border-border text-[11px] text-foreground"
+                                    />
+                                  </div>
+                                ) : (
+                                  currentReason && (
+                                    <p className="text-muted leading-snug">{currentReason}</p>
+                                  )
+                                )}
                               </div>
-                              {(pt.feedback || pt.comment) && (
-                                <p className="text-muted leading-snug">{pt.feedback || pt.comment}</p>
-                              )}
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </div>
@@ -355,8 +681,8 @@ export function ReportReviewModal({
               )}
             </div>
 
-            {/* Teacher Review & Override (only for queued DB submissions) */}
-            {submissionId && (
+            {/* Teacher Review & Override (only for queued DB submissions & teachers) */}
+            {canEdit && (
               <div className="p-4 rounded-3xl bg-surface-hover border border-border/80 space-y-3">
                 <h3 className="text-xs font-extrabold uppercase tracking-wider text-foreground">
                   Teacher Review &amp; Score Override
@@ -377,11 +703,11 @@ export function ReportReviewModal({
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold text-muted mb-1">
-                      Teacher Feedback
+                      Teacher Feedback / Note for Parents
                     </label>
                     <input
                       type="text"
-                      placeholder="Add personal feedback for the student..."
+                      placeholder="Add personal feedback & parent note..."
                       value={feedback}
                       onChange={(e) => setFeedback(e.target.value)}
                       className="w-full px-3.5 py-2 rounded-2xl bg-background border border-border text-xs text-foreground outline-hidden focus:border-primary"

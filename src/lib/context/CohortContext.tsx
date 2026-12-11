@@ -36,33 +36,60 @@ export function CohortProvider({ children }: { children: React.ReactNode }) {
   const [activeCohortId, setActiveCohortIdState] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Restore active cohort from localStorage
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("markwise_active_cohort");
-      if (saved) {
-        setActiveCohortIdState(saved);
-      }
-    } catch {
-      // ignore
-    }
-  }, []);
+  // Scope active cohort storage to the currently logged-in user ID
+  const storageKey = user?.id ? `markwise_active_cohort_${user.id}` : null;
 
-  const setActiveCohortId = (id: string | null) => {
-    setActiveCohortIdState(id);
-    try {
-      if (id) {
-        localStorage.setItem("markwise_active_cohort", id);
-      } else {
-        localStorage.removeItem("markwise_active_cohort");
-      }
-    } catch {
-      // ignore
+  // Reset and restore active cohort whenever logged-in user changes (or logs out)
+  useEffect(() => {
+    if (!user?.id || !storageKey) {
+      setCohorts([]);
+      setActiveCohortIdState(null);
+      return;
     }
-  };
+    try {
+      const saved = localStorage.getItem(storageKey);
+      setActiveCohortIdState(saved || null);
+    } catch {
+      setActiveCohortIdState(null);
+    }
+  }, [user?.id, storageKey]);
+
+  const setActiveCohortId = useCallback(
+    (id: string | null) => {
+      setActiveCohortIdState(id);
+      if (storageKey) {
+        try {
+          if (id) {
+            localStorage.setItem(storageKey, id);
+          } else {
+            localStorage.removeItem(storageKey);
+          }
+        } catch {
+          // ignore
+        }
+      }
+      if (user?.id) {
+        const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+        if (token) {
+          fetch("/api/cohorts", {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ active_cohort_id: id }),
+          }).catch(() => {});
+        }
+      }
+    },
+    [storageKey, user?.id]
+  );
 
   const refreshCohorts = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setCohorts([]);
+      return;
+    }
     setIsLoading(true);
     try {
       const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
@@ -85,6 +112,28 @@ export function CohortProvider({ children }: { children: React.ReactNode }) {
             created_at: c.created_at,
           }));
           setCohorts(mapped);
+          const dbActiveId =
+            typeof data.active_cohort_id === "string" &&
+            mapped.some((c) => c.id === data.active_cohort_id)
+              ? data.active_cohort_id
+              : null;
+
+          // Restore DB-persisted active cohort on login, or clear if stale/invalid
+          setActiveCohortIdState((prev) => {
+            const nextId = dbActiveId || (prev && mapped.some((c) => c.id === prev) ? prev : null);
+            if (storageKey) {
+              try {
+                if (nextId) {
+                  localStorage.setItem(storageKey, nextId);
+                } else {
+                  localStorage.removeItem(storageKey);
+                }
+              } catch {
+                // ignore
+              }
+            }
+            return nextId;
+          });
         }
       }
     } catch (e) {
@@ -92,7 +141,7 @@ export function CohortProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [user]);
+  }, [user, storageKey]);
 
   // Load real cohorts whenever user is authenticated
   useEffect(() => {

@@ -62,6 +62,7 @@ function StudentSubmitContent() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [isReplacing, setIsReplacing] = useState(false);
   const [submittedTimestamp, setSubmittedTimestamp] = useState<string | null>(null);
   const [submittedFileName, setSubmittedFileName] = useState<string | null>(null);
 
@@ -259,9 +260,17 @@ function StudentSubmitContent() {
 
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       setSubmitSuccess(true);
+      setIsReplacing(false);
       setSubmittedTimestamp(timeStr);
       setSubmittedFileName(selectedFile.name);
-      toast.success("Homework Received", "Your answer paper has been uploaded and queued.");
+      setSelectedFile(null);
+      setFilePreviewUrl(null);
+      toast.success(
+        data?.replaced ? "Submission Replaced" : "Homework Received",
+        data?.replaced
+          ? "Your old PDF and grade/report were removed. Your new PDF is queued for grading."
+          : "Your answer paper has been uploaded and queued."
+      );
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : "Submission error occurred.";
       setSubmitError(errMsg);
@@ -570,13 +579,36 @@ function StudentSubmitContent() {
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-surface-hover border border-border/80 max-w-sm mx-auto flex items-center justify-center gap-2 text-center">
-                <svg className="w-3.5 h-3.5 text-muted shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                </svg>
-                <p className="text-[11px] font-bold text-muted">
-                  One submission allowed. Your homework has been recorded.
-                </p>
+              <div className="p-3.5 rounded-2xl bg-surface-hover border border-border/80 max-w-sm mx-auto flex flex-col items-center justify-center gap-3 text-center">
+                {!isPastDeadline && assignment.is_active ? (
+                  <>
+                    <p className="text-[11px] font-medium text-muted leading-relaxed">
+                      Uploaded the wrong file? You can replace your PDF before the deadline. This will remove your old file and any existing grade/report and re-queue the new PDF.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSubmitSuccess(false);
+                        setIsReplacing(true);
+                        setSelectedFile(null);
+                        setFilePreviewUrl(null);
+                        setSubmitError(null);
+                      }}
+                      className="px-4 py-2 rounded-full bg-secondary hover:bg-[#1a1020] text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                    >
+                      Replace Submitted PDF
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex items-center justify-center gap-2">
+                    <svg className="w-3.5 h-3.5 text-muted shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                    <p className="text-[11px] font-bold text-muted">
+                      Deadline passed. Your submission is locked.
+                    </p>
+                  </div>
+                )}
               </div>
             </motion.div>
           ) : isPastDeadline && !assignment.allow_late ? (
@@ -597,6 +629,26 @@ function StudentSubmitContent() {
           ) : (
             /* Active Submission Form */
             <form onSubmit={handleSubmit} className="space-y-5">
+              {isReplacing && (
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3">
+                  <p className="text-xs font-medium text-amber-800 dark:text-amber-200 leading-relaxed">
+                    Replacing your PDF will delete your previous file and any existing grade/report, and re-queue your new PDF for grading.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsReplacing(false);
+                      setSubmitSuccess(true);
+                      setSelectedFile(null);
+                      setFilePreviewUrl(null);
+                      setSubmitError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-surface border border-border text-[11px] font-bold text-foreground hover:bg-background shrink-0 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
               
               {submitError && (
                 <div className="p-3.5 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">

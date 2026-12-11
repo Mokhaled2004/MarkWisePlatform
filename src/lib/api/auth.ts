@@ -80,6 +80,22 @@ export function clearSession() {
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
     localStorage.removeItem("markwise_user");
+    localStorage.removeItem("markwise_active_cohort");
+    localStorage.removeItem("markwise_stamp_config_v1");
+    localStorage.removeItem("markwise_stamp_config_v2");
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("markwise_active_cohort_")) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => localStorage.removeItem(k));
+      sessionStorage.clear();
+    } catch {
+      // ignore storage errors
+    }
   }
 }
 
