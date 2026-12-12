@@ -2,9 +2,17 @@ import { NextResponse } from "next/server";
 import { eq, desc, sql } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
 import { studentSubmissions, assignments, teacherCohorts } from "@/lib/db/schema";
+import { getBearerAuth } from "@/lib/server/submission-auth";
 
 export async function GET(request: Request) {
   try {
+    const auth = getBearerAuth(request);
+    if (!auth) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    if (auth.role !== "teacher" && auth.role !== "admin") {
+      return NextResponse.json({ error: "Teachers only." }, { status: 403 });
+    }
     const { searchParams } = new URL(request.url);
     const codeParam = searchParams.get("code");
     const cleanCode = codeParam ? decodeURIComponent(codeParam).trim().toUpperCase() : "";
@@ -18,6 +26,7 @@ export async function GET(request: Request) {
       return await db
         .select({
           id: assignments.id,
+          teacher_id: assignments.teacher_id,
           access_code: assignments.access_code,
           title: assignments.title,
           subject_code: assignments.subject_code,
@@ -36,6 +45,7 @@ export async function GET(request: Request) {
         return await db
           .select({
             id: assignments.id,
+            teacher_id: assignments.teacher_id,
             access_code: assignments.access_code,
             title: assignments.title,
             subject_code: assignments.subject_code,
@@ -53,6 +63,10 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: "Assignment not found." }, { status: 404 });
       }
       asgRows.push(...fallbackRows);
+    }
+
+    if (asgRows[0].teacher_id !== auth.userId) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
     }
 
     const asg = asgRows[0];

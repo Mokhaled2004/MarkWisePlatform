@@ -2,12 +2,20 @@ import { NextResponse } from "next/server";
 import { eq, desc } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
 import { studentSubmissions, assignments, teacherCohorts } from "@/lib/db/schema";
+import { getBearerAuth } from "@/lib/server/submission-auth";
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ code: string }> | { code: string } }
 ) {
   try {
+    const auth = getBearerAuth(request);
+    if (!auth) {
+      return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    }
+    if (auth.role !== "teacher" && auth.role !== "admin") {
+      return NextResponse.json({ error: "Teachers only." }, { status: 403 });
+    }
     const resolvedParams = await params;
     const rawCode = resolvedParams?.code;
     const cleanCode = rawCode ? decodeURIComponent(rawCode).trim().toUpperCase() : "";
@@ -21,6 +29,7 @@ export async function GET(
       return await db
         .select({
           id: assignments.id,
+          teacher_id: assignments.teacher_id,
           access_code: assignments.access_code,
           title: assignments.title,
           subject_code: assignments.subject_code,
@@ -39,6 +48,9 @@ export async function GET(
     }
 
     const asg = asgRows[0];
+    if (asg.teacher_id !== auth.userId) {
+      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
+    }
 
     // 2. Fetch all student submissions for this assignment
     const submissionsList = await withDbRetry(async () => {

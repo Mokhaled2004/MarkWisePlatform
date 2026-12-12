@@ -5,6 +5,7 @@ import { db, withDbRetry } from "@/lib/db";
 import { assignments, studentSubmissions } from "@/lib/db/schema";
 import { readSubmissionFile, getMimeType } from "@/lib/server/storage";
 import { buildPdfFileName } from "@/lib/pdf-filename";
+import { authorizeSubmissionById } from "@/lib/server/submission-auth";
 
 export async function GET(request: Request) {
   try {
@@ -12,6 +13,11 @@ export async function GET(request: Request) {
     const id = searchParams.get("id")?.trim();
     if (!id) {
       return NextResponse.json({ error: "Missing submission id." }, { status: 400 });
+    }
+
+    const access = await authorizeSubmissionById(request, id);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
     }
 
     const rows = await withDbRetry(async () => {

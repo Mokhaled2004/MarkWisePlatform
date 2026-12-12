@@ -46,9 +46,11 @@ export function SubmissionRosterModal({
       try {
         setIsLoading(true);
         setError(null);
-        let res = await fetch(`/api/assignments/submissions?code=${encodeURIComponent(assignmentCode)}`);
+        const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        let res = await fetch(`/api/assignments/submissions?code=${encodeURIComponent(assignmentCode)}`, { headers });
         if (!res.ok && res.status === 404) {
-          res = await fetch(`/api/assignments/${encodeURIComponent(assignmentCode)}/submissions`);
+          res = await fetch(`/api/assignments/${encodeURIComponent(assignmentCode)}/submissions`, { headers });
         }
         const data = await res.json().catch(() => null);
 

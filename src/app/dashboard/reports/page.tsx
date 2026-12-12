@@ -180,7 +180,10 @@ export default function ReportsPage() {
       const endpoint = parentMode
         ? `/api/reports/${encodeURIComponent(item.id)}/parent-pdf`
         : `/api/reports/${encodeURIComponent(item.id)}/pdf`;
-      const res = await fetch(endpoint);
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const res = await fetch(endpoint, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Failed to generate PDF" }));
         throw new Error(err.error || "Failed to generate PDF");
@@ -238,7 +241,10 @@ export default function ReportsPage() {
     });
 
     try {
-      const res = await fetch(`/api/reports/source-file?id=${encodeURIComponent(item.id)}`);
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const res = await fetch(`/api/reports/source-file?id=${encodeURIComponent(item.id)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Original paper file not found" }));
         throw new Error(err.error || "Original paper file not found");

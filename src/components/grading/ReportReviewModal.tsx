@@ -183,6 +183,30 @@ export function ReportReviewModal({
     });
   };
 
+  const downloadProtectedPdf = async (url: string, fallbackName: string) => {
+    try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: "Failed to download PDF" }));
+        throw new Error(err.error || "Failed to download PDF");
+      }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = fallbackName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(objUrl), 60000);
+    } catch (err: unknown) {
+      toast.error("Download Failed", err instanceof Error ? err.message : "Could not download PDF.");
+    }
+  };
+
   const handleSaveReview = async () => {
     if (!submissionId) {
       onClose();
@@ -296,24 +320,34 @@ export function ReportReviewModal({
 
               {submissionId && (
                 <div className="flex items-center gap-2 shrink-0 self-start sm:self-center flex-wrap">
-                  <a
-                    href={`/api/reports/${encodeURIComponent(submissionId)}/parent-pdf`}
-                    download
-                    className="px-3.5 py-2 rounded-full bg-primary hover:bg-primary/90 text-white text-xs font-extrabold shadow-xs transition-all inline-flex items-center gap-1.5"
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadProtectedPdf(
+                        `/api/reports/${encodeURIComponent(submissionId)}/parent-pdf`,
+                        `${studentName.replace(/\s+/g, "_")}_Parent_Report.pdf`
+                      )
+                    }
+                    className="px-3.5 py-2 rounded-full bg-primary hover:bg-primary/90 text-white text-xs font-extrabold shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
                     title="Simple 1-page Parent Summary PDF"
                   >
                     <span>Parent PDF</span>
-                  </a>
-                  <a
-                    href={`/api/reports/${encodeURIComponent(submissionId)}/pdf`}
-                    download
-                    className="px-3.5 py-2 rounded-full bg-secondary hover:bg-[#1a1020] text-white text-xs font-bold shadow-xs transition-all inline-flex items-center gap-1.5"
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadProtectedPdf(
+                        `/api/reports/${encodeURIComponent(submissionId)}/pdf`,
+                        `${studentName.replace(/\s+/g, "_")}_Diagnostic_Report.pdf`
+                      )
+                    }
+                    className="px-3.5 py-2 rounded-full bg-secondary hover:bg-[#1a1020] text-white text-xs font-bold shadow-xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <svg className="w-3.5 h-3.5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
                     </svg>
                     <span>Full PDF</span>
-                  </a>
+                  </button>
                 </div>
               )}
             </div>

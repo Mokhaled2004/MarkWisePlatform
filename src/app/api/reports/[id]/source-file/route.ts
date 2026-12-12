@@ -5,13 +5,18 @@ import { db, withDbRetry } from "@/lib/db";
 import { assignments, studentSubmissions } from "@/lib/db/schema";
 import { readSubmissionFile, getMimeType } from "@/lib/server/storage";
 import { buildPdfFileName } from "@/lib/pdf-filename";
+import { authorizeSubmissionById } from "@/lib/server/submission-auth";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await context.params;
+    const access = await authorizeSubmissionById(request, id);
+    if (!access.ok) {
+      return NextResponse.json({ error: access.error }, { status: access.status });
+    }
     const rows = await withDbRetry(async () => {
       return await db
         .select({

@@ -312,7 +312,10 @@ export function StudentAnalysisModal({
       };
     });
     try {
-      const res = await fetch(`/api/reports/${encodeURIComponent(r.id)}/parent-pdf`);
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const res = await fetch(`/api/reports/${encodeURIComponent(r.id)}/parent-pdf`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) throw new Error("Failed to generate Parent PDF");
       const rawBytes = new Uint8Array(await res.arrayBuffer());
       const stampConfig = loadStampConfig();
@@ -353,7 +356,10 @@ export function StudentAnalysisModal({
       };
     });
     try {
-      const res = await fetch(`/api/reports/source-file?id=${encodeURIComponent(r.id)}`);
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const res = await fetch(`/api/reports/source-file?id=${encodeURIComponent(r.id)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Original paper file not found" }));
         throw new Error(err.error || "Original paper file not found");
