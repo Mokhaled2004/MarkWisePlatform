@@ -153,7 +153,9 @@ export async function GET(request: Request) {
       const prefRes = await db.execute(
         sql`SELECT active_cohort_id FROM users WHERE id = ${userId} LIMIT 1`
       );
-      const firstRow = (prefRes as unknown as { rows?: Array<{ active_cohort_id?: string | null }> })?.rows?.[0];
+      const firstRow = Array.isArray(prefRes)
+        ? (prefRes[0] as { active_cohort_id?: string | null } | undefined)
+        : (prefRes as unknown as { rows?: Array<{ active_cohort_id?: string | null }> })?.rows?.[0];
       savedActiveCohortId = firstRow?.active_cohort_id || null;
     } catch {
       savedActiveCohortId = null;

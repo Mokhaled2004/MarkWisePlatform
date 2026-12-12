@@ -183,8 +183,9 @@ export function BatchAddStudentsModal({
 
   // Submit Batch Import to API
   const handleImportSubmit = async () => {
-    if (!selectedCohortId) {
-      setError("Please select a target cohort");
+    const cohortIdToUse = activeCohort?.id;
+    if (!cohortIdToUse) {
+      setError("No active cohort selected. Please activate a cohort from the Cohorts tab or Dashboard switcher first.");
       return;
     }
 
@@ -197,11 +198,15 @@ export function BatchAddStudentsModal({
       setIsLoading(true);
       setError(null);
 
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
       const res = await fetch("/api/students/batch", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
-          cohort_id: selectedCohortId,
+          cohort_id: cohortIdToUse,
           students: parsedStudents,
           default_password: defaultPassword,
         }),
@@ -381,106 +386,8 @@ export function BatchAddStudentsModal({
                 </span>
               </div>
             ) : (
-              /* Only if no cohort is active, show the custom selector */
-              <div className="relative" ref={cohortDropdownRef}>
-                <label className="text-xs font-bold text-foreground block mb-1.5">
-                  Select Target Cohort <span className="text-destructive">*</span>
-                </label>
-
-                {/* Custom Trigger */}
-                <button
-                  type="button"
-                  onClick={() => setCohortDropdownOpen(!cohortDropdownOpen)}
-                  className="w-full px-4 py-3 rounded-2xl bg-surface hover:bg-surface-hover/80 border border-border focus:border-secondary focus:ring-2 focus:ring-secondary/15 transition-all flex items-center justify-between text-xs cursor-pointer shadow-2xs"
-                >
-                  {selectedCohort ? (
-                    <div className="flex items-center gap-2.5 truncate">
-                      <span className="font-extrabold text-foreground truncate">
-                        {selectedCohort.name}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-secondary-light text-secondary text-[10px] font-bold">
-                        {selectedCohort.subject_code}
-                      </span>
-                      <span className="font-mono text-[10px] text-muted hidden sm:inline">
-                        Code: {selectedCohort.class_code}
-                      </span>
-                    </div>
-                  ) : (
-                    <span className="text-muted">Select a cohort...</span>
-                  )}
-
-                  <svg
-                    className={`w-4 h-4 text-muted transition-transform shrink-0 ml-2 ${
-                      cohortDropdownOpen ? "rotate-180" : ""
-                    }`}
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                </button>
-
-                {/* Floating Menu Popover */}
-                <AnimatePresence>
-                  {cohortDropdownOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -4, scale: 0.98 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute left-0 right-0 top-full mt-1.5 z-50 bg-surface border border-border rounded-2xl shadow-2xl p-1.5 max-h-56 overflow-y-auto no-scrollbar"
-                    >
-                      <div className="px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-muted border-b border-border/60 mb-1">
-                        Available Classes ({cohorts.length})
-                      </div>
-                      {cohorts.map((c) => {
-                        const isSelected = c.id === selectedCohortId;
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedCohortId(c.id);
-                              setCohortDropdownOpen(false);
-                            }}
-                            className={`w-full p-2.5 rounded-xl text-left transition-colors flex items-center justify-between text-xs cursor-pointer ${
-                              isSelected
-                                ? "bg-secondary text-white font-bold shadow-xs"
-                                : "hover:bg-surface-hover text-foreground"
-                            }`}
-                          >
-                            <div className="flex items-center gap-2.5 truncate">
-                              <span className="truncate">{c.name}</span>
-                              <span
-                                className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
-                                  isSelected
-                                    ? "bg-white/20 text-white"
-                                    : "bg-secondary-light text-secondary"
-                                }`}
-                              >
-                                {c.subject_code}
-                              </span>
-                              <span
-                                className={`font-mono text-[10px] ${
-                                  isSelected ? "text-white/70" : "text-muted"
-                                }`}
-                              >
-                                Code: {c.class_code}
-                              </span>
-                            </div>
-
-                            {isSelected && (
-                              <svg className="w-4 h-4 text-primary shrink-0 ml-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                              </svg>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+              <div className="p-4 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">
+                No active cohort selected. Please activate a cohort from the Cohorts tab or Dashboard switcher before importing students.
               </div>
             )}
 

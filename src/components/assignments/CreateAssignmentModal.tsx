@@ -240,10 +240,10 @@ export function CreateAssignmentModal({
     e.preventDefault();
     setError(null);
 
-    const cohortIdToUse = activeCohort?.id || selectedCohortId;
+    const cohortIdToUse = activeCohort?.id;
 
     if (!cohortIdToUse) {
-      setError("Please select a cohort for this assignment.");
+      setError("No active cohort selected. Please activate a cohort from the Cohorts tab or Dashboard switcher first.");
       return;
     }
 
@@ -389,17 +389,9 @@ export function CreateAssignmentModal({
                       {activeCohort.subject_code}
                     </span>
                   </div>
-                ) : cohorts.length > 0 ? (
-                  <div className="mt-1">
-                    <RoundedDropdown
-                      options={cohortDropdownOptions}
-                      value={selectedCohortId}
-                      onChange={setSelectedCohortId}
-                    />
-                  </div>
                 ) : (
                   <p className="text-xs text-destructive mt-0.5 font-medium">
-                    No active cohort found. Please create a cohort first.
+                    No active cohort selected. Please activate a cohort from the Cohorts tab or Dashboard switcher first.
                   </p>
                 )}
               </div>
