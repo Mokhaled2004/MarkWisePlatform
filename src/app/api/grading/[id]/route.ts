@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
 import { studentSubmissions } from "@/lib/db/schema";
+import { computeGradeFromBoundaries } from "@/lib/grade-boundaries";
+import { fetchPaperGradeBoundaries } from "@/lib/server/grade-boundaries";
 
 export async function PATCH(
   request: Request,
@@ -75,8 +77,9 @@ export async function PATCH(
     const effectiveAwarded =
       effectiveOverride !== null && effectiveOverride !== undefined ? effectiveOverride : nextAwarded;
     const pctNum = Math.round((effectiveAwarded / totalAvail) * 100);
-    const newGrade =
-      pctNum >= 90 ? "A*" : pctNum >= 80 ? "A" : pctNum >= 70 ? "B" : pctNum >= 60 ? "C" : pctNum >= 50 ? "D" : "U";
+    const paperBoundaries = await fetchPaperGradeBoundaries(sub.paper_id);
+    const gradeInfo = computeGradeFromBoundaries(effectiveAwarded, totalAvail, paperBoundaries);
+    const newGrade = gradeInfo.grade;
     const nextFeedback = teacher_feedback !== undefined ? teacher_feedback : sub.teacher_feedback;
 
     nextReportData = {
@@ -85,6 +88,9 @@ export async function PATCH(
       total_marks_available: totalAvail,
       percentage: `${pctNum}%`,
       grade: newGrade,
+      grade_title: gradeInfo.grade_title,
+      badge_color: gradeInfo.badge_color,
+      grade_boundaries_used: gradeInfo.used_boundaries,
       teacher_feedback: nextFeedback ?? nextReportData.teacher_feedback,
     };
 

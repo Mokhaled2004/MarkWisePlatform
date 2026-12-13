@@ -4,6 +4,8 @@ import { db, withDbRetry } from "@/lib/db";
 import { studentSubmissions, assignments, teacherCohorts } from "@/lib/db/schema";
 import { verifyToken } from "@/lib/server/auth-db";
 import { getParentActiveStudentIds } from "@/lib/server/parent-scope";
+import { computeGradeFromBoundaries } from "@/lib/grade-boundaries";
+import { fetchPaperGradeBoundaries } from "@/lib/server/grade-boundaries";
 
 export async function GET(request: Request) {
   try {
@@ -250,7 +252,9 @@ export async function PATCH(request: Request) {
         : nextAwarded;
 
     const pctNum = Math.round((effectiveAwarded / totalAvail) * 100);
-    const newGrade = gradeFromPct(pctNum);
+    const paperBoundaries = await fetchPaperGradeBoundaries(sub.paper_id);
+    const gradeInfo = computeGradeFromBoundaries(effectiveAwarded, totalAvail, paperBoundaries);
+    const newGrade = paperBoundaries ? gradeInfo.grade : gradeFromPct(pctNum);
     const nextFeedback =
       teacher_feedback !== undefined ? teacher_feedback : sub.teacher_feedback;
 
@@ -260,6 +264,9 @@ export async function PATCH(request: Request) {
       total_marks_available: totalAvail,
       percentage: `${pctNum}%`,
       grade: newGrade,
+      grade_title: gradeInfo.grade_title,
+      badge_color: gradeInfo.badge_color,
+      grade_boundaries_used: gradeInfo.used_boundaries,
       teacher_feedback: nextFeedback ?? nextReportData.teacher_feedback,
     };
 

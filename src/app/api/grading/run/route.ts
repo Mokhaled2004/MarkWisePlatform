@@ -9,6 +9,8 @@ import { studentSubmissions, assignments, notifications, users, subscriptions } 
 import { verifyToken } from "@/lib/server/auth-db";
 import { readSubmissionFile, getMimeType, saveCohortReportJson } from "@/lib/server/storage";
 import { resolveCohortSlugById } from "@/lib/server/cohort-paths";
+import { computeGradeFromBoundaries } from "@/lib/grade-boundaries";
+import { fetchPaperGradeBoundaries } from "@/lib/server/grade-boundaries";
 
 export const maxDuration = 900;
 
@@ -150,6 +152,11 @@ async function gradeSingleSubmission(params: {
     pyForm.append("paper_title", paperTitleHint || asg.title);
     pyForm.append("persist", "false");
 
+    const paperBoundaries = await fetchPaperGradeBoundaries(asg.paper_id);
+    if (paperBoundaries) {
+      pyForm.append("grade_boundaries", JSON.stringify(paperBoundaries));
+    }
+
     onStep?.(2);
     const pyRes = await postFormLongTimeout(
       `${PYTHON_BACKEND_URL}/api/corrections/grade-submission`,
@@ -165,6 +172,17 @@ async function gradeSingleSubmission(params: {
     onStep?.(3);
     const reportPayload = (await pyRes.json()) as Record<string, unknown>;
     reportPayload.grading_mode = "pastpaper";
+    if (paperBoundaries && !reportPayload.is_incomplete) {
+      const gInfo = computeGradeFromBoundaries(
+        Number(reportPayload.total_marks_awarded || 0),
+        Number(reportPayload.total_marks_available || 75),
+        paperBoundaries
+      );
+      reportPayload.grade = gInfo.grade;
+      reportPayload.grade_title = gInfo.grade_title;
+      reportPayload.badge_color = gInfo.badge_color;
+      reportPayload.grade_boundaries_used = true;
+    }
     return { report: reportPayload, newCache: null };
   }
 
