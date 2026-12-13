@@ -83,10 +83,11 @@ export async function GET(request: Request) {
         .orderBy(desc(studentSubmissions.created_at));
     });
 
-    // Hide INCOMPLETE (failed AI run) reports from students & parents
+    // Hide unreviewed (AI_GRADED) and INCOMPLETE reports from students & parents until teacher approves
     const visibleRows =
       userRole === "student" || userRole === "parent"
         ? rows.filter((r: any) => {
+            if (r.submission_status !== "REVIEWED") return false;
             const g = String(r.grade || "").trim().toUpperCase();
             const rd = r.report_data && typeof r.report_data === "object" ? (r.report_data as any) : null;
             return g !== "INCOMPLETE" && !rd?.is_incomplete;

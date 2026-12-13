@@ -518,10 +518,9 @@ export default function ClassifiedPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                           </svg>
                           <span className="truncate">
-                            {item.my_submission.submission_status === "GRADED" ||
-                            item.my_submission.submission_status === "AI_GRADED"
+                            {item.my_submission.submission_status === "REVIEWED"
                               ? `Submitted • Graded (${item.my_submission.total_marks_awarded ?? 0}/${item.my_submission.total_marks_available ?? item.total_marks})`
-                              : "Submitted • Pending Grading"}
+                              : "Submitted • Pending Review"}
                           </span>
                         </div>
                         {!isDue && item.is_active && (
@@ -698,8 +697,7 @@ export default function ClassifiedPage() {
                           ) : item.my_submission ? (
                             <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
                               <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 text-[11px] font-bold select-none cursor-default">
-                                {item.my_submission.submission_status === "GRADED" ||
-                                item.my_submission.submission_status === "AI_GRADED"
+                                {item.my_submission.submission_status === "REVIEWED"
                                   ? `Submitted (${item.my_submission.total_marks_awarded ?? 0}/${item.my_submission.total_marks_available ?? item.total_marks})`
                                   : "Submitted"}
                               </span>

@@ -321,11 +321,12 @@ export async function GET(request: Request) {
         });
         for (const s of mySubs) {
           if (s.assignment_id && !mySubMap.has(s.assignment_id)) {
+            const isReviewed = s.submission_status === "REVIEWED";
             mySubMap.set(s.assignment_id, {
               id: s.id,
-              submission_status: s.submission_status,
-              grade: s.grade,
-              total_marks_awarded: s.total_marks_awarded,
+              submission_status: isReviewed ? s.submission_status : "PENDING_GRADING",
+              grade: isReviewed ? s.grade : "PENDING",
+              total_marks_awarded: isReviewed ? s.total_marks_awarded : 0,
               total_marks_available: s.total_marks_available,
               created_at: s.created_at,
             });

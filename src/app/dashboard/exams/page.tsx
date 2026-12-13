@@ -524,10 +524,9 @@ export default function ExamsPage() {
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                           </svg>
                           <span className="truncate">
-                            {exam.my_submission.submission_status === "GRADED" ||
-                            exam.my_submission.submission_status === "AI_GRADED"
+                            {exam.my_submission.submission_status === "REVIEWED"
                               ? `Submitted • Graded (${exam.my_submission.total_marks_awarded ?? 0}/${exam.my_submission.total_marks_available ?? exam.total_marks})`
-                              : "Submitted • Pending Grading"}
+                              : "Submitted • Pending Review"}
                           </span>
                         </div>
                         {!isDue && exam.is_active && (
@@ -704,8 +703,7 @@ export default function ExamsPage() {
                           ) : exam.my_submission ? (
                             <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
                               <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 text-[11px] font-bold select-none cursor-default">
-                                {exam.my_submission.submission_status === "GRADED" ||
-                                exam.my_submission.submission_status === "AI_GRADED"
+                                {exam.my_submission.submission_status === "REVIEWED"
                                   ? `Submitted (${exam.my_submission.total_marks_awarded ?? 0}/${exam.my_submission.total_marks_available ?? exam.total_marks})`
                                   : "Submitted"}
                               </span>
