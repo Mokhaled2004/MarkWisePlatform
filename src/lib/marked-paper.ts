@@ -107,6 +107,25 @@ function normalizeMarkPoints(raw: any): NormalizedMarkPoint[] {
     });
 }
 
+function stripLatexForCard(text: string): string {
+  return String(text || "")
+    .replace(/\$/g, "")
+    .replace(/\\frac\s*\{([^}]*)\}\s*\{([^}]*)\}/g, "($1/$2)")
+    .replace(/\\(?:text|mathrm|mathbf|mathit)\s*\{([^}]*)\}/g, "$1")
+    .replace(/\\times/g, "×")
+    .replace(/\\div/g, "÷")
+    .replace(/\\cap/g, "∩")
+    .replace(/\\cup/g, "∪")
+    .replace(/\\le(?:q)?/g, "≤")
+    .replace(/\\ge(?:q)?/g, "≥")
+    .replace(/\\approx/g, "≈")
+    .replace(/\\sum/g, "Σ")
+    .replace(/\\[,;!]/g, " ")
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function buildPartBreakdownNote(part: NormalizedPart): string {
   const mps = part.markPoints ?? [];
   if (mps.length > 0) {
@@ -121,13 +140,13 @@ function buildPartBreakdownNote(part: NormalizedPart): string {
     }
     const items = mps
       .map((mp) => {
-        const cleanReason = mp.reason.replace(/\.$/, "");
+        const cleanReason = stripLatexForCard(mp.reason).replace(/\.$/, "");
         return cleanReason ? `${mp.badge} – ${cleanReason}.` : `${mp.badge}.`;
       })
       .filter(Boolean);
     if (items.length > 0) return items.join(" ");
   }
-  return part.feedback || "";
+  return stripLatexForCard(part.feedback || "");
 }
 
 function normalizeQuestion(raw: Record<string, any>, idx: number): NormalizedQuestion {
@@ -349,7 +368,7 @@ export function renderQuestionCardPng(
 
   const lh = fs * (config.commentFont === "hand" ? 1.48 : 1.35);
   m.font = `400 ${fs}px ${fam}`;
-  const lines = q.note ? wrapLines(m, q.note, width - pad * 2 - 8) : [];
+  const lines = q.note ? wrapLines(m, stripLatexForCard(q.note), width - pad * 2 - 8) : [];
   const bodyH = lines.length * lh;
 
   // Per-part detailed mark badges (M1, A1, M0, dM0, A0) + examiner explanation (Screenshot 1 style)
