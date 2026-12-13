@@ -9,6 +9,8 @@ import { RoundedDropdown, DropdownOption } from "@/components/ui/RoundedDropdown
 import { ReportReviewModal } from "@/components/grading/ReportReviewModal";
 import { PdfPreviewModal } from "@/components/reports/PdfPreviewModal";
 import { WorkedSolutionsModal } from "@/components/reports/WorkedSolutionsModal";
+import { GradeBoundariesViewModal } from "@/components/modals/GradeBoundariesViewModal";
+import type { GradeBoundaries } from "@/lib/grade-boundaries";
 import { loadStampConfig } from "@/lib/stamper";
 import { annotateMarkedPaperPdf } from "@/lib/marked-paper";
 import { buildPdfFileName } from "@/lib/pdf-filename";
@@ -23,6 +25,7 @@ interface SavedPaper {
   year: number;
   total_marks: number;
   status?: string;
+  grade_boundaries?: GradeBoundaries | null;
 }
 
 interface CachedQuestionEntry {
@@ -123,6 +126,48 @@ export default function GradingQueuePage() {
     paperId: string;
     title: string;
   } | null>(null);
+
+  // Official Grade Boundaries Viewer Modal
+  const [boundariesTarget, setBoundariesTarget] = useState<{
+    paperId: string;
+    title: string;
+    initialBoundaries?: GradeBoundaries | null;
+  } | null>(null);
+
+  // Quick Approve (reuses PATCH /api/reports bulk_approve)
+  const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [approvingGroupId, setApprovingGroupId] = useState<string | null>(null);
+
+  const handleApproveSubmissions = async (ids: string[], mode: "single" | "group", key: string) => {
+    if (ids.length === 0) return;
+    if (mode === "single") setApprovingId(key);
+    else setApprovingGroupId(key);
+    try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["Authorization"] = `Bearer ${token}`;
+
+      const res = await fetch("/api/reports", {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify({ action: "bulk_approve", ids }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Approve failed");
+      toast.success(
+        mode === "single" ? "Approved" : "All Approved",
+        mode === "single"
+          ? "Report marked as Reviewed."
+          : `Marked ${data.updated_count || ids.length} report(s) as Reviewed.`
+      );
+      fetchQueue();
+    } catch (err: unknown) {
+      toast.error("Approve Failed", err instanceof Error ? err.message : "Could not approve report(s).");
+    } finally {
+      if (mode === "single") setApprovingId(null);
+      else setApprovingGroupId(null);
+    }
+  };
 
   // Marked PDF Preview Modal
   const [downloadingMarkedId, setDownloadingMarkedId] = useState<string | null>(null);
@@ -609,20 +654,75 @@ export default function GradingQueuePage() {
                           )}
                         </div>
                         {group.mappedPaperId && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSolutionsTarget({
-                                paperId: group.mappedPaperId!,
-                                title: group.title,
-                              })
-                            }
-                            className="h-10 px-4 rounded-full bg-[#26192e] hover:bg-[#3a2846] text-white text-xs font-bold transition-all cursor-pointer shrink-0"
-                            title="Browse all worked-solution images for this paper"
-                          >
-                            Worked Solutions
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const matched = savedPapers.find((p) => p.id === group.mappedPaperId);
+                                setBoundariesTarget({
+                                  paperId: group.mappedPaperId!,
+                                  title: group.title,
+                                  initialBoundaries: matched?.grade_boundaries ?? null,
+                                });
+                              }}
+                              className="h-10 px-3.5 rounded-full bg-white hover:bg-[#ff8c12]/10 border border-[#26192e]/15 hover:border-[#ff8c12]/40 text-[#26192e] text-xs font-bold transition-all cursor-pointer shrink-0 inline-flex items-center gap-1.5"
+                              title="View official grade boundaries for this paper"
+                            >
+                              <svg className="w-3.5 h-3.5 text-[#ff8c12]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="12" cy="8" r="6" />
+                                <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+                              </svg>
+                              Boundaries
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSolutionsTarget({
+                                  paperId: group.mappedPaperId!,
+                                  title: group.title,
+                                })
+                              }
+                              className="h-10 px-4 rounded-full bg-[#26192e] hover:bg-[#3a2846] text-white text-xs font-bold transition-all cursor-pointer shrink-0"
+                              title="Browse all worked-solution images for this paper"
+                            >
+                              Worked Solutions
+                            </button>
+                          </>
                         )}
+                        {(() => {
+                          const unreviewedIds = group.items
+                            .filter(
+                              (it) =>
+                                it.submission_status !== "PENDING_GRADING" &&
+                                it.submission_status !== "REVIEWED"
+                            )
+                            .map((it) => it.id);
+                          if (unreviewedIds.length === 0) return null;
+                          const isGrpApproving = approvingGroupId === group.assignmentId;
+                          return (
+                            <button
+                              type="button"
+                              disabled={isGrpApproving}
+                              onClick={() =>
+                                handleApproveSubmissions(unreviewedIds, "group", group.assignmentId)
+                              }
+                              className="h-10 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all cursor-pointer shrink-0 inline-flex items-center gap-1.5 disabled:opacity-60"
+                              title={`Approve all ${unreviewedIds.length} AI-graded report(s) for this task`}
+                            >
+                              {isGrpApproving ? (
+                                <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                                  <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
+                                  <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                                </svg>
+                              ) : (
+                                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <path d="M20 6 9 17l-5-5" />
+                                </svg>
+                              )}
+                              {isGrpApproving ? "Approving..." : `Approve All (${unreviewedIds.length})`}
+                            </button>
+                          );
+                        })()}
                       </div>
                     ) : group.questionMap && group.questionMap.length > 0 ? (
                       <div className="flex items-center gap-2 flex-wrap">
@@ -842,6 +942,26 @@ export default function GradingQueuePage() {
                                       </button>
                                     );
                                   })()}
+                                  {item.submission_status !== "REVIEWED" && (
+                                    <button
+                                      type="button"
+                                      disabled={approvingId === item.id}
+                                      onClick={() => handleApproveSubmissions([item.id], "single", item.id)}
+                                      className="p-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-600 border border-emerald-500/35 text-emerald-700 hover:text-white transition-all cursor-pointer disabled:opacity-50"
+                                      title="Quick approve this student's report"
+                                    >
+                                      {approvingId === item.id ? (
+                                        <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                                          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
+                                          <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                                        </svg>
+                                      ) : (
+                                        <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                          <path d="M20 6 9 17l-5-5" />
+                                        </svg>
+                                      )}
+                                    </button>
+                                  )}
                                 </>
                                 )}
 
@@ -1013,6 +1133,14 @@ export default function GradingQueuePage() {
           </div>
         </div>
       )}
+
+      <GradeBoundariesViewModal
+        open={!!boundariesTarget}
+        paperId={boundariesTarget?.paperId || null}
+        title={boundariesTarget?.title}
+        initialBoundaries={boundariesTarget?.initialBoundaries ?? null}
+        onClose={() => setBoundariesTarget(null)}
+      />
     </div>
   );
 }

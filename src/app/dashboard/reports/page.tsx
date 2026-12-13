@@ -10,6 +10,7 @@ import { RoundedDropdown, DropdownOption } from "@/components/ui/RoundedDropdown
 import { ReportReviewModal } from "@/components/grading/ReportReviewModal";
 import { ReportsAnalyticsCharts } from "@/components/reports/ReportsAnalyticsCharts";
 import { PdfPreviewModal } from "@/components/reports/PdfPreviewModal";
+import { GradeBoundariesViewModal } from "@/components/modals/GradeBoundariesViewModal";
 import { loadStampConfig, applyStampToPdfBytes } from "@/lib/stamper";
 import { annotateMarkedPaperPdf } from "@/lib/marked-paper";
 import { buildPdfFileName } from "@/lib/pdf-filename";
@@ -58,6 +59,7 @@ export default function ReportsPage() {
 
   // View Modal
   const [viewTarget, setViewTarget] = useState<ReportItem | null>(null);
+  const [boundariesTarget, setBoundariesTarget] = useState<ReportItem | null>(null);
 
   // PDF Preview Modal
   const [pdfPreview, setPdfPreview] = useState<{
@@ -647,6 +649,20 @@ export default function ReportsPage() {
                               {approvingId === item.id ? "..." : "✓ Approve"}
                             </button>
                           )}
+                          {item.paper_id && (
+                            <button
+                              type="button"
+                              onClick={() => setBoundariesTarget(item)}
+                              className="px-3 py-1.5 rounded-full bg-white hover:bg-[#ff8c12]/10 border border-border hover:border-[#ff8c12]/40 text-[11px] font-bold text-foreground transition-all cursor-pointer inline-flex items-center gap-1"
+                              title="View official grade boundaries for this paper"
+                            >
+                              <svg className="w-3.5 h-3.5 text-[#ff8c12]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="12" cy="8" r="6" />
+                                <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+                              </svg>
+                              Boundaries
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setViewTarget(item)}
@@ -743,6 +759,19 @@ export default function ReportsPage() {
         pdfUrl={pdfPreview.url}
         fileName={pdfPreview.fileName}
         isLoading={pdfPreview.loading}
+      />
+
+      <GradeBoundariesViewModal
+        open={!!boundariesTarget}
+        paperId={boundariesTarget?.paper_id || null}
+        title={boundariesTarget?.assignment_title || boundariesTarget?.paper_id || undefined}
+        studentScore={
+          boundariesTarget
+            ? boundariesTarget.teacher_score_override ?? boundariesTarget.total_marks_awarded
+            : null
+        }
+        studentGrade={boundariesTarget?.grade || null}
+        onClose={() => setBoundariesTarget(null)}
       />
     </div>
   );
