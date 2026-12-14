@@ -22,6 +22,50 @@ function formatMarkBadge(rawCode: string, awarded: boolean): string {
   return awarded ? `${letters}${digits}${qualifier}` : `${letters}0`;
 }
 
+function stripLatexForNote(text: string): string {
+  return String(text || "")
+    .replace(/\$/g, "")
+    .replace(/\\frac\s*\{([^}]*)\}\s*\{([^}]*)\}/g, "($1/$2)")
+    .replace(/\\(?:text|mathrm|mathbf|mathit)\s*\{([^}]*)\}/g, "$1")
+    .replace(/\\times/g, "×")
+    .replace(/\\div/g, "÷")
+    .replace(/\\cap/g, "∩")
+    .replace(/\\cup/g, "∪")
+    .replace(/\\le(?:q)?/g, "≤")
+    .replace(/\\ge(?:q)?/g, "≥")
+    .replace(/\\approx/g, "≈")
+    .replace(/\\sum/g, "Σ")
+    .replace(/\\[,;!]/g, " ")
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function buildAnnotationReason(
+  mps: ReturnType<typeof normalizeMarkPoints>,
+  fallbackFeedback: string
+): string {
+  if (mps && mps.length > 0) {
+    const allBlank = mps.every(
+      (mp) =>
+        !mp.awarded &&
+        /no\s+handwritten\s+work|not\s+attempted/i.test(mp.reason)
+    );
+    if (allBlank) {
+      const codes = mps.map((mp) => mp.badge).join(" ");
+      return `No relevant working was shown, so ${codes}.`;
+    }
+    const items = mps
+      .map((mp) => {
+        const cleanReason = stripLatexForNote(mp.reason).replace(/\.$/, "");
+        return cleanReason ? `${mp.badge} – ${cleanReason}.` : `${mp.badge}.`;
+      })
+      .filter(Boolean);
+    if (items.length > 0) return items.join(" ");
+  }
+  return stripLatexForNote(fallbackFeedback);
+}
+
 function normalizeMarkPoints(raw: unknown) {
   if (!Array.isArray(raw)) return undefined;
   const pts = raw
@@ -162,7 +206,9 @@ export async function GET(request: Request) {
               pt.comment ||
               (isAuto ? q.grading?.question_feedback : q.examiner_feedback) ||
               "Marks deducted against official mark scheme.";
-            const cat = categorizeMistakeText(`${reason} ${pt.student_answer || ""}`);
+            const mps = normalizeMarkPoints(pt.mark_points_awarded);
+            const annotationReason = buildAnnotationReason(mps, String(reason));
+            const cat = categorizeMistakeText(`${annotationReason} ${pt.student_answer || ""}`);
 
             subMarksLost += lost;
             subMistakeCount += 1;
@@ -186,9 +232,9 @@ export async function GET(request: Request) {
               marksAwarded: awarded,
               studentAnswer: String(pt.student_answer || "See handwritten script"),
               workingSummary: String(pt.working_summary || ""),
-              examinerReason: String(reason),
+              examinerReason: annotationReason,
               goldenRule: String(pt.golden_rule || pt.goldenRule || "").trim(),
-              markPoints: normalizeMarkPoints(pt.mark_points_awarded),
+              markPoints: mps,
               detectedAt,
               timestamp: ts,
               submissionId: row.id,
