@@ -104,19 +104,66 @@ export function MistakeCard({
             className="overflow-hidden"
           >
             <div className="px-5 pb-5 pt-3 border-t border-border/60 bg-background/40 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div className="p-3.5 rounded-2xl bg-surface border border-border/80">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted mb-1">
-                    Examiner Reason
-                  </p>
-                  <p className="text-xs text-foreground/90 leading-relaxed">{m.examinerReason}</p>
+              <div className={`grid grid-cols-1 ${m.goldenRule ? "md:grid-cols-2" : ""} gap-3`}>
+                <div className="p-3.5 rounded-2xl bg-surface border border-border/80 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">
+                      Examiner Breakdown
+                    </p>
+                    {m.markPoints && m.markPoints.length > 0 && (
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {m.markPoints.map((mp, idx) => (
+                          <span
+                            key={`${mp.code}-${idx}`}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${
+                              mp.awarded
+                                ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/25"
+                                : "bg-rose-500/10 text-rose-600 border-rose-500/25"
+                            }`}
+                          >
+                            {mp.badge} {mp.awarded ? "✓" : "✗"}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {m.markPoints && m.markPoints.length > 0 && (
+                    <div className="space-y-1.5 pt-1 border-t border-border/50">
+                      {m.markPoints.map((mp, idx) => (
+                        <div key={`detail-${mp.code}-${idx}`} className="flex items-start gap-2 text-xs">
+                          <span
+                            className={`shrink-0 mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                              mp.awarded
+                                ? "bg-emerald-500/15 text-emerald-700"
+                                : "bg-rose-500/15 text-rose-600"
+                            }`}
+                          >
+                            {mp.badge}
+                          </span>
+                          <span className="text-foreground/85 leading-relaxed">
+                            {mp.reason || (mp.awarded ? "Awarded" : "Mark not awarded")}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {m.examinerReason && (
+                    <p className="text-xs text-foreground/90 leading-relaxed pt-1 border-t border-border/40">
+                      {m.examinerReason}
+                    </p>
+                  )}
                 </div>
-                <div className="p-3.5 rounded-2xl bg-primary/5 border border-primary/20">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-primary mb-1">
-                    Golden Rule
-                  </p>
-                  <p className="text-xs text-foreground/90 leading-relaxed">{m.goldenRule}</p>
-                </div>
+
+                {m.goldenRule && (
+                  <div className="p-3.5 rounded-2xl bg-primary/5 border border-primary/20">
+                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-primary mb-1">
+                      Golden Rule
+                    </p>
+                    <p className="text-xs text-foreground/90 leading-relaxed">{m.goldenRule}</p>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-between gap-3 flex-wrap pt-1">

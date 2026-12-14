@@ -12,6 +12,33 @@ import {
 import { resolveSyllabusTopicName } from "@/lib/syllabus-lookup";
 import { loadSyllabusTopicMapFromDb } from "@/lib/server/syllabus-db";
 
+function formatMarkBadge(rawCode: string, awarded: boolean): string {
+  const cleaned = String(rawCode || "M1").trim().replace(/^[+xX✓✗]\s*/, "");
+  const m = cleaned.match(/^([a-zA-Z]+)\s*(\d*)\s*(.*)$/);
+  if (!m) return awarded ? cleaned || "M1" : "M0";
+  const letters = m[1];
+  const digits = m[2] || "1";
+  const qualifier = (m[3] || "").replace(/\s+/g, "");
+  return awarded ? `${letters}${digits}${qualifier}` : `${letters}0`;
+}
+
+function normalizeMarkPoints(raw: unknown) {
+  if (!Array.isArray(raw)) return undefined;
+  const pts = raw
+    .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === "object"))
+    .map((m) => {
+      const code = String(m.code || "M1").trim();
+      const awarded = Boolean(m.awarded);
+      return {
+        code,
+        badge: formatMarkBadge(code, awarded),
+        awarded,
+        reason: String(m.reason || "").trim(),
+      };
+    });
+  return pts.length > 0 ? pts : undefined;
+}
+
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -160,7 +187,8 @@ export async function GET(request: Request) {
               studentAnswer: String(pt.student_answer || "See handwritten script"),
               workingSummary: String(pt.working_summary || ""),
               examinerReason: String(reason),
-              goldenRule: cat.goldenRule,
+              goldenRule: String(pt.golden_rule || pt.goldenRule || "").trim(),
+              markPoints: normalizeMarkPoints(pt.mark_points_awarded),
               detectedAt,
               timestamp: ts,
               submissionId: row.id,
@@ -203,7 +231,7 @@ export async function GET(request: Request) {
             studentAnswer: "See handwritten script",
             workingSummary: "",
             examinerReason: String(reason),
-            goldenRule: cat.goldenRule,
+            goldenRule: String(q.golden_rule || q.grading?.golden_rule || "").trim(),
             detectedAt,
             timestamp: ts,
             submissionId: row.id,

@@ -51,6 +51,7 @@ export interface TrackedMistake {
   workingSummary: string;
   examinerReason: string;
   goldenRule: string;
+  markPoints?: Array<{ code: string; badge: string; awarded: boolean; reason: string }>;
   detectedAt: string;
   timestamp: number;
   submissionId: string;
