@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import type { SyllabusLookupMaps, SyllabusSpecEntry } from "@/lib/syllabus-lookup";
+import { formatChapterLabel, type SyllabusLookupMaps, type SyllabusSpecEntry } from "@/lib/syllabus-lookup";
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 let cachedOfficial: { expiresAt: number; specMap: Record<string, SyllabusSpecEntry>; chapterMap: Record<string, string> } | null = null;
@@ -41,16 +41,18 @@ export async function loadSyllabusTopicMapFromDb(
       for (const row of rows) {
         const unit = String(row.subject_code || "").trim().toUpperCase();
         const chNum = String(row.chapter_number || "").trim();
+        const chNumDigits = chNum.match(/\d+/)?.[0] || chNum;
         const chTitle = String(row.chapter_title || "").trim();
-        if (unit && chNum && chTitle) {
-          chapterMap[`${unit}:${chNum}`] = chTitle;
+        const formattedChap = formatChapterLabel(chNumDigits, chTitle);
+        if (unit && chNumDigits && chTitle) {
+          chapterMap[`${unit}:${chNumDigits}`] = formattedChap;
         }
         const topics = Array.isArray(row.topics) ? row.topics : [];
         for (const t of topics) {
           const ref = String(t?.spec_ref || "").trim().toUpperCase();
           const point = String(t?.point || "").trim();
           if (ref && (point || chTitle)) {
-            specMap[ref] = { chapter: chTitle, point };
+            specMap[ref] = { chapter: formattedChap, point };
           }
         }
       }
@@ -65,18 +67,19 @@ export async function loadSyllabusTopicMapFromDb(
     } else {
       const custRows = (teacherId
         ? await sql.query(
-            `SELECT subject_code, chapter_title, parent_unit_number, selected_topics
+            `SELECT subject_code, chapter_number, chapter_title, parent_unit_number, selected_topics
              FROM teacher_custom_chapters
              WHERE teacher_id = $1
              ORDER BY order_index ASC, created_at ASC`,
             [teacherId]
           )
         : await sql.query(
-            `SELECT subject_code, chapter_title, parent_unit_number, selected_topics
+            `SELECT subject_code, chapter_number, chapter_title, parent_unit_number, selected_topics
              FROM teacher_custom_chapters
              ORDER BY order_index ASC, created_at ASC`
           ).catch(() => [])) as Array<{
         subject_code: string;
+        chapter_number: string;
         chapter_title: string;
         parent_unit_number: string;
         selected_topics: unknown;
@@ -84,7 +87,7 @@ export async function loadSyllabusTopicMapFromDb(
 
       for (const cc of custRows) {
         const unit = String(cc.subject_code || "").trim().toUpperCase();
-        const title = String(cc.chapter_title || "").trim();
+        const title = formatChapterLabel(cc.chapter_number, cc.chapter_title);
         const rawParentNum = String(cc.parent_unit_number || "").trim();
         const parentNum = rawParentNum.match(/\d+/)?.[0] || rawParentNum;
         if (!title) continue;

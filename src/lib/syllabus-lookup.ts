@@ -606,6 +606,26 @@ export interface SyllabusLookupMaps {
 }
 
 /**
+ * Formats a chapter/subchapter number + title cleanly, e.g.
+ * ("Chapter 3", "Probability") -> "Chapter 3: Probability"
+ * ("3", "Probability") -> "Chapter 3: Probability"
+ */
+export function formatChapterLabel(
+  chapterNumber: string | number | null | undefined,
+  title: string | null | undefined
+): string {
+  const cleanTitle = String(title ?? "").trim();
+  const rawNum = String(chapterNumber ?? "").trim();
+  if (!cleanTitle) return rawNum;
+  if (!rawNum) return cleanTitle;
+  const labelNum = /^\d+$/.test(rawNum) ? `Chapter ${rawNum}` : rawNum;
+  if (cleanTitle.toLowerCase().startsWith(labelNum.toLowerCase())) {
+    return cleanTitle;
+  }
+  return `${labelNum}: ${cleanTitle}`;
+}
+
+/**
  * Builds `SyllabusLookupMaps` from `/api/syllabus` and `/api/syllabus/custom` responses.
  */
 export function buildSyllabusLookupMapsFromApi(
@@ -616,6 +636,7 @@ export function buildSyllabusLookupMapsFromApi(
   }>,
   customChapters: Array<{
     subject_code?: string;
+    chapter_number?: string | number;
     chapter_title?: string;
     parent_unit_number?: string | number;
     selected_topics?: unknown;
@@ -630,8 +651,9 @@ export function buildSyllabusLookupMapsFromApi(
   for (const ch of officialChapters || []) {
     const chNum = String(ch.chapterNumber ?? "").trim();
     const chTitle = String(ch.title ?? "").trim();
-    if (unit && chNum && chTitle) {
-      chapterMap[`${unit}:${chNum}`] = chTitle;
+    const chNumDigits = chNum.match(/\d+/)?.[0] || chNum;
+    if (unit && chNumDigits && chTitle) {
+      chapterMap[`${unit}:${chNumDigits}`] = formatChapterLabel(chNumDigits, chTitle);
     }
     for (const su of ch.subUnits || []) {
       const point = String(su.title ?? "").trim();
@@ -643,7 +665,7 @@ export function buildSyllabusLookupMapsFromApi(
       for (const r of refs) {
         const ref = String(r || "").trim().toUpperCase();
         if (ref && (point || chTitle)) {
-          specMap[ref] = { chapter: chTitle, point };
+          specMap[ref] = { chapter: formatChapterLabel(chNumDigits, chTitle), point };
         }
       }
     }
@@ -651,7 +673,7 @@ export function buildSyllabusLookupMapsFromApi(
 
   for (const cc of customChapters || []) {
     const ccUnit = String(cc.subject_code || unit).trim().toUpperCase();
-    const ccTitle = String(cc.chapter_title || "").trim();
+    const ccTitle = formatChapterLabel(cc.chapter_number, cc.chapter_title);
     const rawParentNum = String(cc.parent_unit_number ?? "").trim();
     const parentNum = rawParentNum.match(/\d+/)?.[0] || rawParentNum;
     if (!ccTitle) continue;
@@ -674,10 +696,10 @@ export function buildSyllabusLookupMapsFromApi(
 
 /**
  * Resolves a raw chapter_title / topic_tag (e.g. "WST01:3.4" or "3.4")
- * to its human-readable name.
+ * to its human-readable name with chapter/subchapter number.
  * Priority:
- *  1. Teacher's custom chapters ("My Chapter Distribution") in Neon if mapped
- *  2. Official syllabus subsection name (or chapter name) in Neon `syllabus_chapters`
+ *  1. Teacher's custom chapters ("My Chapter Distribution") in Neon if mapped -> e.g. "Chapter 3: Probability"
+ *  2. Official syllabus subsection name (with subchapter number, e.g. "3.4: Sum and product laws") or chapter name in Neon
  *  3. Static official syllabus fallback
  *  4. Original string if already human-readable or unknown
  */
@@ -704,12 +726,23 @@ export function resolveSyllabusTopicName(
     }
   }
 
+  const subNum = normalizedCode.match(/:(\d+\.\d+)$/)?.[1];
+
   const lookup = (specMap: Record<string, SyllabusSpecEntry>, chapMap: Record<string, string>): string | null => {
     const direct = specMap[normalizedCode];
-    if (direct) return direct.point || direct.chapter || trimmed;
+    if (direct) {
+      if (direct.point) {
+        return subNum ? `${subNum}: ${direct.point}` : direct.point;
+      }
+      return direct.chapter || trimmed;
+    }
 
     const directChap = chapMap[normalizedCode];
-    if (directChap) return directChap;
+    if (directChap) {
+      return /^\s*chapter\b/i.test(directChap)
+        ? directChap
+        : formatChapterLabel(normalizedCode.split(":")[1], directChap);
+    }
 
     return null;
   };
