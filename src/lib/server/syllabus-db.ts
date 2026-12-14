@@ -85,12 +85,14 @@ export async function loadSyllabusTopicMapFromDb(
       for (const cc of custRows) {
         const unit = String(cc.subject_code || "").trim().toUpperCase();
         const title = String(cc.chapter_title || "").trim();
-        const parentNum = String(cc.parent_unit_number || "").trim();
+        const rawParentNum = String(cc.parent_unit_number || "").trim();
+        const parentNum = rawParentNum.match(/\d+/)?.[0] || rawParentNum;
         if (!title) continue;
         const selected = Array.isArray(cc.selected_topics) ? cc.selected_topics : [];
         if (selected.length > 0) {
           for (const rawRef of selected) {
-            const ref = String(rawRef || "").trim().toUpperCase();
+            const refStr = String(rawRef || "").trim().toUpperCase();
+            const ref = refStr.match(/^([A-Z0-9]+:\d+(?:\.\d+)?)/)?.[1] || refStr;
             if (ref) customChapterMap[ref] = title;
           }
         } else if (unit && parentNum) {

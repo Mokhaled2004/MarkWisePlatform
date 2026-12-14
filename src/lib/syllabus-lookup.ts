@@ -652,13 +652,15 @@ export function buildSyllabusLookupMapsFromApi(
   for (const cc of customChapters || []) {
     const ccUnit = String(cc.subject_code || unit).trim().toUpperCase();
     const ccTitle = String(cc.chapter_title || "").trim();
-    const parentNum = String(cc.parent_unit_number ?? "").trim();
+    const rawParentNum = String(cc.parent_unit_number ?? "").trim();
+    const parentNum = rawParentNum.match(/\d+/)?.[0] || rawParentNum;
     if (!ccTitle) continue;
 
     const selected = Array.isArray(cc.selected_topics) ? cc.selected_topics : [];
     if (selected.length > 0) {
       for (const rawRef of selected) {
-        const ref = String(rawRef || "").trim().toUpperCase();
+        const refStr = String(rawRef || "").trim().toUpperCase();
+        const ref = refStr.match(/^([A-Z0-9]+:\d+(?:\.\d+)?)/)?.[1] || refStr;
         if (ref) customChapterMap[ref] = ccTitle;
       }
     } else if (ccUnit && parentNum) {
