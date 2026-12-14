@@ -88,10 +88,21 @@ export async function GET(request: Request) {
       };
     });
 
+    const OFFICIAL_SUBJECT_TITLES: Record<string, string> = {
+      WST01: "Statistics 1",
+      WST02: "Statistics 2",
+      WMA11: "Pure Mathematics 1",
+      WMA12: "Pure Mathematics 2",
+      WMA13: "Pure Mathematics 3",
+      WMA14: "Pure Mathematics 4",
+      WME01: "Mechanics 1",
+      WME02: "Mechanics 2",
+    };
+
     const sub = subjectRows[0];
     const pap = paperRows[0];
     const subjectInfo = {
-      name: String(sub?.name || pap?.subject_title || subjectParam),
+      name: String(sub?.name || OFFICIAL_SUBJECT_TITLES[subjectParam] || `${subjectParam} Syllabus`),
       board: String(sub?.board || pap?.board || "Edexcel / Cambridge"),
       qualification: String(sub?.qualification || pap?.qualification || "Official Specification"),
       totalMarks: Number(sub?.total_marks ?? pap?.total_marks ?? 75),
