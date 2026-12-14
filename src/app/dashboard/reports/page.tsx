@@ -567,7 +567,7 @@ export default function ReportsPage() {
         </div>
       ) : (
         <div className="bg-surface rounded-3xl border border-border/80 overflow-hidden shadow-2xs">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="border-b border-border/80 bg-surface-hover/50 text-[11px] font-extrabold uppercase tracking-wider text-muted">
@@ -626,7 +626,7 @@ export default function ReportsPage() {
 
                       <td className="py-3.5 px-4">
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                             item.submission_status === "REVIEWED"
                               ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
                               : "bg-primary/15 text-primary"
@@ -643,7 +643,7 @@ export default function ReportsPage() {
                               type="button"
                               disabled={approvingId === item.id || isBulkApproving}
                               onClick={() => handleSingleApprove(item.id)}
-                              className="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold shadow-xs transition-all cursor-pointer flex items-center gap-1"
+                              className="h-8 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-[11px] font-extrabold shadow-xs transition-all cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                               title="Fast approve this student's report"
                             >
                               {approvingId === item.id ? "..." : "✓ Approve"}
@@ -653,7 +653,7 @@ export default function ReportsPage() {
                             <button
                               type="button"
                               onClick={() => setBoundariesTarget(item)}
-                              className="px-3 py-1.5 rounded-full bg-white hover:bg-[#ff8c12]/10 border border-border hover:border-[#ff8c12]/40 text-[11px] font-bold text-foreground transition-all cursor-pointer inline-flex items-center gap-1"
+                              className="h-8 px-3.5 rounded-full bg-white hover:bg-[#ff8c12]/10 border border-border hover:border-[#ff8c12]/40 text-[11px] font-bold text-foreground transition-all cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                               title="View official grade boundaries for this paper"
                             >
                               <svg className="w-3.5 h-3.5 text-[#ff8c12]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -666,7 +666,7 @@ export default function ReportsPage() {
                           <button
                             type="button"
                             onClick={() => setViewTarget(item)}
-                            className="px-3.5 py-1.5 rounded-full bg-surface-hover hover:bg-muted-light border border-border text-[11px] font-bold text-foreground transition-all cursor-pointer"
+                            className="h-8 px-3.5 rounded-full bg-surface-hover hover:bg-muted-light border border-border text-[11px] font-bold text-foreground transition-all cursor-pointer inline-flex items-center whitespace-nowrap shrink-0"
                           >
                             View Report
                           </button>
@@ -675,7 +675,7 @@ export default function ReportsPage() {
                               type="button"
                               disabled={!!downloadingId}
                               onClick={() => handleDownloadPdf(item, true)}
-                              className="px-3.5 py-1.5 rounded-full bg-primary hover:bg-primary/90 text-white text-[11px] font-extrabold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                              className="h-8 px-3.5 rounded-full bg-primary hover:bg-primary/90 text-white text-[11px] font-extrabold shadow-xs transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                               title="Simple 1-page Parent Summary PDF"
                             >
                               {isParentDownloading ? (
@@ -689,7 +689,7 @@ export default function ReportsPage() {
                             type="button"
                             disabled={!!downloadingId}
                             onClick={() => handleMarkedPaperPdf(item)}
-                            className="px-3.5 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 text-[11px] font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                            className="h-8 px-3.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 text-[11px] font-bold shadow-xs transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                             title="Student's original paper annotated with red-ink marks & your stamp"
                           >
                             {downloadingId === `marked_${item.id}` ? (
@@ -702,7 +702,7 @@ export default function ReportsPage() {
                             type="button"
                             disabled={!!downloadingId}
                             onClick={() => handleDownloadPdf(item, false)}
-                            className="px-3.5 py-1.5 rounded-full bg-secondary hover:bg-[#1a1020] text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                            className="h-8 px-3.5 rounded-full bg-secondary hover:bg-[#1a1020] text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                           >
                             {isDownloading ? (
                               <CatLoader inline size="sm" text="PDF..." />

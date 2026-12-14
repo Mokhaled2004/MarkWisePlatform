@@ -638,21 +638,23 @@ export default function GradingQueuePage() {
                   <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                     {isPastPaper ? (
                       <div className="flex items-center gap-2 flex-wrap">
-                        <div className="min-w-[260px]">
-                          {paperOptions.length > 0 ? (
-                            <RoundedDropdown
-                              options={paperOptions}
-                              value={group.mappedPaperId || ""}
-                              placeholder="Map saved past paper..."
-                              onChange={(val) => handleMapPastPaper(group.assignmentId, val)}
-                              className="[&>button]:h-10 [&>button]:py-0 [&>button]:rounded-full [&>button]:text-xs"
-                            />
-                          ) : (
-                            <span className="text-xs text-amber-600 font-semibold">
-                              Start Python backend to map saved papers
-                            </span>
-                          )}
-                        </div>
+                        {!group.mappedPaperId && (
+                          <div className="min-w-[260px]">
+                            {paperOptions.length > 0 ? (
+                              <RoundedDropdown
+                                options={paperOptions}
+                                value={group.mappedPaperId || ""}
+                                placeholder="Map saved past paper..."
+                                onChange={(val) => handleMapPastPaper(group.assignmentId, val)}
+                                className="[&>button]:h-10 [&>button]:py-0 [&>button]:rounded-full [&>button]:text-xs"
+                              />
+                            ) : (
+                              <span className="text-xs text-amber-600 font-semibold">
+                                Start Python backend to map saved papers
+                              </span>
+                            )}
+                          </div>
+                        )}
                         {group.mappedPaperId && (
                           <>
                             <button
