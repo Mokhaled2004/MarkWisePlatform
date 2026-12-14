@@ -166,7 +166,8 @@ async function gradeSingleSubmission(params: {
 
     if (!pyRes.ok) {
       const errText = await pyRes.text();
-      throw new Error(`Python grading engine error (${pyRes.status}): ${errText}`);
+      console.error(`Python grading engine error (${pyRes.status}): ${errText}`);
+      throw new Error("Grading could not be completed right now. Please try again in a moment.");
     }
 
     onStep?.(3);
@@ -206,7 +207,8 @@ async function gradeSingleSubmission(params: {
 
   if (!pyRes.ok) {
     const errText = await pyRes.text();
-    throw new Error(`Python classified engine error (${pyRes.status}): ${errText}`);
+    console.error(`Python classified engine error (${pyRes.status}): ${errText}`);
+    throw new Error("Grading could not be completed right now. Please try again in a moment.");
   }
 
   onStep?.(3);
