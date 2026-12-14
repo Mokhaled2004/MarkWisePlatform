@@ -246,6 +246,7 @@ export default function ReportsPage() {
       const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
       const res = await fetch(`/api/reports/source-file?id=${encodeURIComponent(item.id)}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: AbortSignal.timeout(30000),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Original paper file not found" }));

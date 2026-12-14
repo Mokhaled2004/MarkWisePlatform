@@ -186,8 +186,13 @@ export async function fetchSyllabusLookupMaps(
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
     const [offRes, custRes] = await Promise.all([
-      fetch(`/api/syllabus?subject_code=${encodeURIComponent(unit)}`),
-      fetch(`/api/syllabus/custom?subject_code=${encodeURIComponent(unit)}`, { headers }),
+      fetch(`/api/syllabus?subject_code=${encodeURIComponent(unit)}`, {
+        signal: AbortSignal.timeout(10000),
+      }),
+      fetch(`/api/syllabus/custom?subject_code=${encodeURIComponent(unit)}`, {
+        headers,
+        signal: AbortSignal.timeout(10000),
+      }),
     ]);
 
     const offJson = offRes.ok ? await offRes.json() : { chapters: [] };

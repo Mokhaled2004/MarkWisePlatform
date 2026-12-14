@@ -964,16 +964,29 @@ export async function annotateMarkedPaperPdf(params: {
     if (missedQuestions.length > 0) {
       const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
-      for (const mq of missedQuestions) {
-        const qNum = parseInt(mq.qLabel.replace(/\D/g, ""), 10);
-        if (!qNum || Number.isNaN(qNum)) continue;
+      const fetchedSolutions = await Promise.all(
+        missedQuestions.map(async (mq) => {
+          const qNum = parseInt(mq.qLabel.replace(/\D/g, ""), 10);
+          if (!qNum || Number.isNaN(qNum)) return null;
+          try {
+            const imgRes = await fetch(
+              `/api/reports/solution-images?paper_id=${encodeURIComponent(String(resolvedPaperId))}&q=${qNum}`,
+              { signal: AbortSignal.timeout(12000) }
+            );
+            if (!imgRes.ok) return null;
+            const imgMime = imgRes.headers.get("content-type") || "image/jpeg";
+            const imgBuf = new Uint8Array(await imgRes.arrayBuffer());
+            return { mq, qNum, imgMime, imgBuf };
+          } catch {
+            return null;
+          }
+        })
+      );
+
+      for (const item of fetchedSolutions) {
+        if (!item) continue;
+        const { mq, qNum, imgMime, imgBuf } = item;
         try {
-          const imgRes = await fetch(
-            `/api/reports/solution-images?paper_id=${encodeURIComponent(String(resolvedPaperId))}&q=${qNum}`
-          );
-          if (!imgRes.ok) continue;
-          const imgMime = imgRes.headers.get("content-type") || "image/jpeg";
-          const imgBuf = new Uint8Array(await imgRes.arrayBuffer());
           const embedded = imgMime.includes("png")
             ? await pdf.embedPng(imgBuf)
             : await pdf.embedJpg(imgBuf);
@@ -1024,6 +1037,7 @@ export async function annotateMarkedPaperPdf(params: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ report: reportData }),
+        signal: AbortSignal.timeout(15000),
       });
       if (appRes.ok) {
         const appBytes = new Uint8Array(await appRes.arrayBuffer());
