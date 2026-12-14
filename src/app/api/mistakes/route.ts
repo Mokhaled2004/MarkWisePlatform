@@ -9,6 +9,8 @@ import {
   MistakeTimelinePoint,
   TrackedMistake,
 } from "@/lib/mistakeCategorizer";
+import { resolveSyllabusTopicName } from "@/lib/syllabus-lookup";
+import { loadSyllabusTopicMapFromDb } from "@/lib/server/syllabus-db";
 
 export async function GET(request: Request) {
   try {
@@ -73,6 +75,7 @@ export async function GET(request: Request) {
         .orderBy(asc(studentSubmissions.created_at));
     });
 
+    const syllabusMaps = await loadSyllabusTopicMapFromDb(userId);
     const rawMistakes: TrackedMistake[] = [];
     const timeline: MistakeTimelinePoint[] = [];
 
@@ -108,9 +111,10 @@ export async function GET(request: Request) {
         const qNum = isAuto
           ? Number(q.paper_info?.question_number ?? qIdx + 1)
           : Number(q.question_number ?? qIdx + 1);
-        const unitTitle = isAuto
+        const rawUnitTitle = isAuto
           ? String(q.paper_info?.chapter_title || "General Topic")
           : String(q.chapter_title || "General Topic");
+        const unitTitle = resolveSyllabusTopicName(rawUnitTitle, subjectCode, syllabusMaps) || "General Topic";
         const parts: any[] = isAuto
           ? Array.isArray(q.grading?.parts_grading)
             ? q.grading.parts_grading

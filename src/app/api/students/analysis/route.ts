@@ -4,6 +4,8 @@ import { db, withDbRetry } from "@/lib/db";
 import { studentSubmissions, assignments, teacherCohorts } from "@/lib/db/schema";
 import { categorizeMistakeText, TrackedMistake } from "@/lib/mistakeCategorizer";
 import { verifyToken } from "@/lib/server/auth-db";
+import { resolveSyllabusTopicName } from "@/lib/syllabus-lookup";
+import { loadSyllabusTopicMapFromDb } from "@/lib/server/syllabus-db";
 
 export async function GET(request: Request) {
   try {
@@ -74,6 +76,7 @@ export async function GET(request: Request) {
         .orderBy(asc(studentSubmissions.created_at));
     });
 
+    const syllabusMaps = await loadSyllabusTopicMapFromDb(userId);
     const rawMistakes: TrackedMistake[] = [];
     const subCategories: Array<{ submissionId: string; cats: Set<string> }> = [];
 
@@ -101,9 +104,15 @@ export async function GET(request: Request) {
         const isAuto = q.grading !== undefined || q.paper_info !== undefined;
         if (isAuto && !q.matched) return;
         const qNum = Number(isAuto ? q.paper_info?.question_number ?? qIdx + 1 : q.question_number ?? qIdx + 1);
-        const unitTitle = String(
+        const rawUnitTitle = String(
           (isAuto ? q.paper_info?.chapter_title : q.chapter_title) || "General Topic"
         );
+        const unitTitle =
+          resolveSyllabusTopicName(
+            rawUnitTitle,
+            rep.paper_code || rep.subject_code || row.subject_code,
+            syllabusMaps
+          ) || "General Topic";
         const parts: any[] = isAuto
           ? Array.isArray(q.grading?.parts_grading)
             ? q.grading.parts_grading

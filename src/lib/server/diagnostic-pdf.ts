@@ -1,4 +1,6 @@
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from "pdf-lib";
+import { resolveSyllabusTopicName, type SyllabusLookupMaps } from "@/lib/syllabus-lookup";
+import { loadSyllabusTopicMapFromDb } from "@/lib/server/syllabus-db";
 
 const A4_W = 595.28;
 const A4_H = 841.89;
@@ -208,7 +210,12 @@ function stampHeaderAndFooter(
   });
 }
 
-function normalizeQuestionData(q: Record<string, any>, idx: number) {
+function normalizeQuestionData(
+  q: Record<string, any>,
+  idx: number,
+  subjectCode?: string,
+  syllabusMaps?: SyllabusLookupMaps | null
+) {
   const g = q.grading && typeof q.grading === "object" ? q.grading : q;
   const rawParts: any[] = Array.isArray(g.parts_grading)
     ? g.parts_grading
@@ -216,9 +223,11 @@ function normalizeQuestionData(q: Record<string, any>, idx: number) {
     ? q.parts
     : [];
 
+  const rawChapter = String(q.chapter_title || q.topic || q.topic_tag || "General");
+
   return {
     question_number: Number(q.question_number ?? q.paper_info?.question_number ?? idx + 1),
-    chapter_title: String(q.chapter_title || q.topic || q.topic_tag || "General"),
+    chapter_title: resolveSyllabusTopicName(rawChapter, subjectCode, syllabusMaps) || "General",
     marks_awarded: Number(g.student_marks_awarded ?? g.marks_awarded ?? q.marks_awarded ?? 0),
     total_marks: Number(g.total_marks_available ?? q.paper_info?.total_marks ?? g.total_marks ?? q.total_marks ?? 0),
     examiner_feedback: String(
@@ -297,12 +306,14 @@ class PageCursor {
 function renderAuditAndInsights(
   cur: PageCursor,
   report: Record<string, any>,
-  includeTeacherVerification: boolean
+  includeTeacherVerification: boolean,
+  syllabusMaps?: SyllabusLookupMaps | null
 ) {
   const { fonts } = cur;
   const rawQuestions: any[] = Array.isArray(report.questions) ? report.questions : [];
+  const paperCode = String(report.paper_code || "WST01/01");
   const questions = rawQuestions
-    .map((q, i) => normalizeQuestionData(q, i))
+    .map((q, i) => normalizeQuestionData(q, i, paperCode, syllabusMaps))
     .sort((a, b) => a.question_number - b.question_number);
 
   cur.ensureSpace(36);
@@ -649,8 +660,9 @@ export async function buildAuditAppendixPdfBytes(
     italic: await pdf.embedFont(StandardFonts.HelveticaOblique),
   };
 
+  const syllabusMaps = await loadSyllabusTopicMapFromDb();
   const cur = new PageCursor(pdf, fonts);
-  renderAuditAndInsights(cur, report, false);
+  renderAuditAndInsights(cur, report, false, syllabusMaps);
 
   const paperTitle = String(report.paper_title || "Examination Paper");
   stampHeaderAndFooter(
@@ -673,6 +685,7 @@ export async function buildDiagnosticReportPdfBytes(
     italic: await pdf.embedFont(StandardFonts.HelveticaOblique),
   };
 
+  const syllabusMaps = await loadSyllabusTopicMapFromDb();
   const cur = new PageCursor(pdf, fonts);
   const studentName = String(report.student_name || "Student");
   const candNum = String(report.candidate_number || "-");
@@ -794,7 +807,7 @@ export async function buildDiagnosticReportPdfBytes(
 
   const rawQuestions: any[] = Array.isArray(report.questions) ? report.questions : [];
   const questions = rawQuestions
-    .map((q, i) => normalizeQuestionData(q, i))
+    .map((q, i) => normalizeQuestionData(q, i, paperCode, syllabusMaps))
     .sort((a, b) => a.question_number - b.question_number);
 
   for (const q of questions) {
@@ -929,7 +942,7 @@ export async function buildDiagnosticReportPdfBytes(
   });
   cur.y -= errHeadH + errBodyH + 14;
 
-  renderAuditAndInsights(cur, report, true);
+  renderAuditAndInsights(cur, report, true, syllabusMaps);
 
   stampHeaderAndFooter(
     cur.pages,

@@ -6,6 +6,7 @@ import {
   renderStampPng,
   applyStampToPdfBytes,
 } from "@/lib/stamper";
+import { fetchSyllabusLookupMaps, resolveSyllabusTopicName } from "@/lib/syllabus-lookup";
 
 const COMMENT_THEMES: Record<CommentTheme, { bg: string; edge: string; ink: string }> = {
   cream: { bg: "#fff8e8", edge: "#e8c98a", ink: "#3a2a12" },
@@ -1195,14 +1196,16 @@ export async function annotateMarkedPaperPdf(params: {
 
       // 3rd Chart ("Revision order") on clean WHITE background with hand-drawn hatch & wobble
       if (questions.length > 0) {
+        const dbSyllabusMaps = await fetchSyllabusLookupMaps(sCode);
         const chartItems = questions
           .map((q, idx) => {
             const rawQ = rawQuestions[idx] || {};
-            const topic =
+            const rawTopic =
               rawQ.chapter_title ||
               rawQ.topic ||
               rawQ.topic_tag ||
               "";
+            const topic = resolveSyllabusTopicName(String(rawTopic), sCode, dbSyllabusMaps);
             const pctVal = q.total > 0 ? Math.round((q.awarded / q.total) * 100) : 0;
             return {
               label: topic ? `${q.qLabel} · ${String(topic)}` : q.qLabel,

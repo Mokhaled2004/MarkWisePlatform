@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { CatLoader } from "@/components/ui/CatLoader";
 import { useToast } from "@/lib/context/NotificationContext";
 import { useAuth } from "@/lib/context/AuthContext";
+import { fetchSyllabusLookupMaps, resolveSyllabusTopicName, type SyllabusLookupMaps } from "@/lib/syllabus-lookup";
 
 function gradeFromPct(pctNum: number): string {
   return pctNum >= 90
@@ -99,6 +100,7 @@ export function ReportReviewModal({
   const [hasQuestionEdits, setHasQuestionEdits] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [syllabusMaps, setSyllabusMaps] = useState<SyllabusLookupMaps | null>(null);
 
   const canEdit = Boolean(submissionId && isTeacher);
 
@@ -112,6 +114,12 @@ export function ReportReviewModal({
     setDraftReport(reportData ? JSON.parse(JSON.stringify(reportData)) : null);
     setHasQuestionEdits(false);
     setEditingKey(null);
+    if (isOpen) {
+      const code = String(reportData?.paper_code || reportData?.subject_code || "WST01");
+      fetchSyllabusLookupMaps(code).then((maps) => {
+        if (maps) setSyllabusMaps(maps);
+      });
+    }
   }, [teacherScoreOverride, teacherFeedback, totalAwarded, reportData, isOpen]);
 
   const updatePartField = (
@@ -444,7 +452,7 @@ export function ReportReviewModal({
 
                             {matched && q.paper_info && (
                               <p className="text-[11px] font-bold text-primary mt-1">
-                                Source: {q.paper_info.paper_title || q.paper_info.subject_code} · {q.paper_info.session} · Q{q.paper_info.question_number} ({q.paper_info.chapter_title})
+                                Source: {q.paper_info.paper_title || q.paper_info.subject_code} · {q.paper_info.session} · Q{q.paper_info.question_number} ({resolveSyllabusTopicName(q.paper_info.chapter_title, q.paper_info.subject_code, syllabusMaps)})
                               </p>
                             )}
                             {!matched && q.message && (
@@ -587,7 +595,7 @@ export function ReportReviewModal({
                           </span>
                           {q.chapter_title && (
                             <span className="ml-2 px-2 py-0.5 rounded-full bg-secondary-light text-secondary text-[10px] font-bold">
-                              {q.chapter_title}
+                              {resolveSyllabusTopicName(q.chapter_title, draftReport?.paper_code || draftReport?.subject_code, syllabusMaps)}
                             </span>
                           )}
                         </div>
