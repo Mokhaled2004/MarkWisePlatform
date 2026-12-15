@@ -683,6 +683,30 @@ function findFreeSpotOnGrid(
   return bestFallback;
 }
 
+function buildMarkedPdfCacheKey(params: {
+  reportData: Record<string, any> | null;
+  marks: number;
+  total: number;
+  grade: string;
+  teacherFeedback?: string | null;
+  studentName?: string | null;
+  assignmentTitle?: string | null;
+}): string | null {
+  const subId = String(
+    params.reportData?.submission_id || params.reportData?.report_id || ""
+  )
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!subId) return null;
+  const sig = `v2|${params.marks}|${params.total}|${params.grade}|${params.teacherFeedback || ""}|${params.studentName || ""}|${params.assignmentTitle || ""}`;
+  let h = 2166136261;
+  for (let i = 0; i < sig.length; i++) {
+    h ^= sig.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `${subId}_${(h >>> 0).toString(16)}`;
+}
+
 export async function annotateMarkedPaperPdf(params: {
   sourceBytes: Uint8Array;
   sourceMime: string;
@@ -698,6 +722,27 @@ export async function annotateMarkedPaperPdf(params: {
   assignmentTitle?: string | null;
   subjectCode?: string | null;
 }): Promise<Uint8Array> {
+  const cacheKey = buildMarkedPdfCacheKey(params);
+  const authHeaders: Record<string, string> = {};
+  if (typeof window !== "undefined") {
+    const tok = window.localStorage.getItem("access_token");
+    if (tok) authHeaders["Authorization"] = `Bearer ${tok}`;
+    if (cacheKey) {
+      try {
+        const cachedRes = await fetch(
+          `/api/reports/marked-pdf-cache?key=${encodeURIComponent(cacheKey)}`,
+          { headers: authHeaders }
+        );
+        if (cachedRes.ok) {
+          const buf = await cachedRes.arrayBuffer();
+          if (buf.byteLength > 0) return new Uint8Array(buf);
+        }
+      } catch {
+        // Cache miss — generate freshly
+      }
+    }
+  }
+
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const {
     sourceBytes,
@@ -1996,8 +2041,17 @@ export async function annotateMarkedPaperPdf(params: {
   }
 
   const outBytes = await pdf.save();
-  if (cfg.enabled !== false && typeof document !== "undefined") {
-    return await applyStampToPdfBytes(outBytes, cfg, { marks, total, grade }, 1);
+  const finalBytes =
+    cfg.enabled !== false && typeof document !== "undefined"
+      ? await applyStampToPdfBytes(outBytes, cfg, { marks, total, grade }, 1)
+      : outBytes;
+
+  if (typeof window !== "undefined" && cacheKey && finalBytes.byteLength > 0) {
+    fetch(`/api/reports/marked-pdf-cache?key=${encodeURIComponent(cacheKey)}`, {
+      method: "PUT",
+      headers: { ...authHeaders, "Content-Type": "application/pdf" },
+      body: new Blob([new Uint8Array(finalBytes)], { type: "application/pdf" }),
+    }).catch(() => null);
   }
-  return outBytes;
+  return finalBytes;
 }

@@ -616,3 +616,40 @@ export function getMimeType(filename: string): string {
   if (ext === ".webp") return "image/webp";
   return "image/jpeg";
 }
+
+export async function getRuntimeCacheObject(cacheKey: string): Promise<Buffer | null> {
+  const clean = cacheKey.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  if (getStorageProvider() === "cloud-http") {
+    const { url, headers } = signS3Headers("GET", clean, undefined, "runtime");
+    const res = await fetch(url, { method: "GET", headers });
+    if (!res.ok) return null;
+    return Buffer.from(await res.arrayBuffer());
+  }
+  try {
+    const fullPath = path.resolve(getRuntimeDataRoot(), clean);
+    if (!fullPath.startsWith(path.resolve(getRuntimeDataRoot()) + path.sep)) return null;
+    return await fs.readFile(fullPath);
+  } catch {
+    return null;
+  }
+}
+
+export async function putRuntimeCacheObject(
+  cacheKey: string,
+  bytes: Buffer,
+  contentType = "application/pdf"
+): Promise<void> {
+  const clean = cacheKey.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  if (getStorageProvider() === "cloud-http") {
+    const { url, headers } = signS3Headers("PUT", clean, contentType, "runtime", bytes);
+    const res = await fetch(url, { method: "PUT", headers, body: new Uint8Array(bytes) });
+    if (!res.ok) {
+      throw new Error(`Cache upload failed (${res.status})`);
+    }
+    return;
+  }
+  const fullPath = path.resolve(getRuntimeDataRoot(), clean);
+  if (!fullPath.startsWith(path.resolve(getRuntimeDataRoot()) + path.sep)) return;
+  await fs.mkdir(path.dirname(fullPath), { recursive: true });
+  await fs.writeFile(fullPath, bytes);
+}

@@ -4,6 +4,25 @@ import { AnimatePresence, motion } from "framer-motion";
 import type { TrackedMistake } from "@/lib/mistakeCategorizer";
 import { Highlight, TYPE_LABELS } from "./types";
 
+function cleanMathText(text: string): string {
+  return String(text || "")
+    .replace(/\$/g, "")
+    .replace(/\\frac\s*\{([^}]*)\}\s*\{([^}]*)\}/g, "($1/$2)")
+    .replace(/\\(?:text|mathrm|mathbf|mathit)\s*\{([^}]*)\}/g, "$1")
+    .replace(/\\times/g, "×")
+    .replace(/\\div/g, "÷")
+    .replace(/\\cap/g, "∩")
+    .replace(/\\cup/g, "∪")
+    .replace(/\\le(?:q)?/g, "≤")
+    .replace(/\\ge(?:q)?/g, "≥")
+    .replace(/\\approx/g, "≈")
+    .replace(/\\sum/g, "Σ")
+    .replace(/\\[,;!]/g, " ")
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 interface MistakeCardProps {
   mistake: TrackedMistake;
   isExpanded: boolean;
@@ -105,17 +124,16 @@ export function MistakeCard({
           >
             <div className="px-5 pb-5 pt-3 border-t border-border/60 bg-background/40 space-y-4">
               <div className={`grid grid-cols-1 ${m.goldenRule?.trim() ? "md:grid-cols-2" : ""} gap-3`}>
-                <div className="p-3.5 rounded-2xl bg-surface border border-border/80 space-y-2">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">
-                      Examiner Reason
-                    </p>
-                    {m.markPoints && m.markPoints.length > 0 && (
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        {m.markPoints.map((mp, idx) => (
+                <div className="p-3.5 rounded-2xl bg-surface border border-border/80 space-y-2.5">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-muted">
+                    Examiner Reason
+                  </p>
+                  {m.markPoints && m.markPoints.length > 0 ? (
+                    <div className="space-y-2">
+                      {m.markPoints.map((mp, idx) => (
+                        <div key={`${mp.code}-${idx}`} className="flex items-start gap-2 text-xs leading-relaxed">
                           <span
-                            key={`${mp.code}-${idx}`}
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                            className={`shrink-0 mt-0.5 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                               mp.awarded
                                 ? "bg-emerald-600 text-white"
                                 : "bg-rose-600 text-white"
@@ -123,11 +141,15 @@ export function MistakeCard({
                           >
                             {mp.badge}
                           </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  <p className="text-xs text-foreground/90 leading-relaxed">{m.examinerReason}</p>
+                          <span className="text-foreground/90">
+                            {cleanMathText(mp.reason) || (mp.awarded ? "Awarded." : "Mark not awarded.")}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-foreground/90 leading-relaxed">{m.examinerReason}</p>
+                  )}
                 </div>
 
                 {m.goldenRule?.trim() && (

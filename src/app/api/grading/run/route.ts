@@ -158,20 +158,64 @@ async function gradeSingleSubmission(params: {
     }
 
     onStep?.(2);
-    const pyRes = await postFormLongTimeout(
-      `${PYTHON_BACKEND_URL}/api/corrections/grade-submission`,
-      pyForm,
-      signal
-    );
+    let reportPayload: Record<string, unknown>;
+    const enqueueRes = await fetch(
+      `${PYTHON_BACKEND_URL}/api/corrections/grade-submission/enqueue`,
+      { method: "POST", body: pyForm, signal }
+    ).catch(() => null);
 
-    if (!pyRes.ok) {
-      const errText = await pyRes.text();
-      console.error(`Python grading engine error (${pyRes.status}): ${errText}`);
-      throw new Error("Grading could not be completed right now. Please try again in a moment.");
+    if (enqueueRes && enqueueRes.status === 202) {
+      const enq = (await enqueueRes.json()) as { job_id?: string };
+      if (!enq?.job_id) {
+        throw new Error("Grading could not be queued right now. Please try again in a moment.");
+      }
+      const deadline = Date.now() + 12 * 60 * 1000;
+      let completedReport: Record<string, unknown> | null = null;
+      while (Date.now() < deadline) {
+        if (signal?.aborted) throw new Error("Grading cancelled.");
+        await new Promise((r) => setTimeout(r, 2500));
+        const pollRes = await fetch(
+          `${PYTHON_BACKEND_URL}/api/corrections/jobs/${encodeURIComponent(enq.job_id)}`,
+          { signal }
+        );
+        if (!pollRes.ok) continue;
+        const job = (await pollRes.json()) as {
+          status?: string;
+          report?: Record<string, unknown>;
+          error?: string;
+        };
+        if (job.status === "completed" && job.report) {
+          completedReport = job.report;
+          break;
+        }
+        if (job.status === "failed") {
+          throw new Error(
+            job.error || "Grading could not be completed right now. Please try again in a moment."
+          );
+        }
+      }
+      if (!completedReport) {
+        throw new Error("Grading is taking longer than expected. Please try again in a moment.");
+      }
+      onStep?.(3);
+      reportPayload = completedReport;
+    } else {
+      // Fallback to synchronous endpoint if older engine without /enqueue is running
+      const pyRes = await postFormLongTimeout(
+        `${PYTHON_BACKEND_URL}/api/corrections/grade-submission`,
+        pyForm,
+        signal
+      );
+
+      if (!pyRes.ok) {
+        const errText = await pyRes.text();
+        console.error(`Python grading engine error (${pyRes.status}): ${errText}`);
+        throw new Error("Grading could not be completed right now. Please try again in a moment.");
+      }
+
+      onStep?.(3);
+      reportPayload = (await pyRes.json()) as Record<string, unknown>;
     }
-
-    onStep?.(3);
-    const reportPayload = (await pyRes.json()) as Record<string, unknown>;
     reportPayload.grading_mode = "pastpaper";
     if (paperBoundaries && !reportPayload.is_incomplete) {
       const gInfo = computeGradeFromBoundaries(
@@ -199,20 +243,63 @@ async function gradeSingleSubmission(params: {
   }
 
   onStep?.(2);
-  const pyRes = await postFormLongTimeout(
-    `${PYTHON_BACKEND_URL}/api/classified/match-and-grade`,
-    pyForm,
-    signal
-  );
+  let classifiedReport: Record<string, any>;
+  const clsEnqueueRes = await fetch(
+    `${PYTHON_BACKEND_URL}/api/classified/match-and-grade/enqueue`,
+    { method: "POST", body: pyForm, signal }
+  ).catch(() => null);
 
-  if (!pyRes.ok) {
-    const errText = await pyRes.text();
-    console.error(`Python classified engine error (${pyRes.status}): ${errText}`);
-    throw new Error("Grading could not be completed right now. Please try again in a moment.");
+  if (clsEnqueueRes && clsEnqueueRes.status === 202) {
+    const enq = (await clsEnqueueRes.json()) as { job_id?: string };
+    if (!enq?.job_id) {
+      throw new Error("Grading could not be queued right now. Please try again in a moment.");
+    }
+    const deadline = Date.now() + 12 * 60 * 1000;
+    let completedReport: Record<string, any> | null = null;
+    while (Date.now() < deadline) {
+      if (signal?.aborted) throw new Error("Grading cancelled.");
+      await new Promise((r) => setTimeout(r, 2500));
+      const pollRes = await fetch(
+        `${PYTHON_BACKEND_URL}/api/corrections/jobs/${encodeURIComponent(enq.job_id)}`,
+        { signal }
+      );
+      if (!pollRes.ok) continue;
+      const job = (await pollRes.json()) as {
+        status?: string;
+        report?: Record<string, any>;
+        error?: string;
+      };
+      if (job.status === "completed" && job.report) {
+        completedReport = job.report;
+        break;
+      }
+      if (job.status === "failed") {
+        throw new Error(
+          job.error || "Grading could not be completed right now. Please try again in a moment."
+        );
+      }
+    }
+    if (!completedReport) {
+      throw new Error("Grading is taking longer than expected. Please try again in a moment.");
+    }
+    onStep?.(3);
+    classifiedReport = completedReport;
+  } else {
+    const pyRes = await postFormLongTimeout(
+      `${PYTHON_BACKEND_URL}/api/classified/match-and-grade`,
+      pyForm,
+      signal
+    );
+
+    if (!pyRes.ok) {
+      const errText = await pyRes.text();
+      console.error(`Python classified engine error (${pyRes.status}): ${errText}`);
+      throw new Error("Grading could not be completed right now. Please try again in a moment.");
+    }
+
+    onStep?.(3);
+    classifiedReport = (await pyRes.json()) as Record<string, any>;
   }
-
-  onStep?.(3);
-  const classifiedReport = (await pyRes.json()) as Record<string, any>;
   const awarded = Number(classifiedReport.total_marks_awarded || 0);
   const available = Number(classifiedReport.total_marks_available || 0);
   const pctNum = available > 0 ? Math.round((awarded / available) * 100) : 0;

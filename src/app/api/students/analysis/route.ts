@@ -103,6 +103,17 @@ export async function GET(request: Request) {
       questions.forEach((q, qIdx) => {
         const isAuto = q.grading !== undefined || q.paper_info !== undefined;
         if (isAuto && !q.matched) return;
+        const qFeedbackStr = String(
+          (isAuto ? q.grading?.question_feedback : q.examiner_feedback) || ""
+        );
+        if (
+          q.is_failed === true ||
+          /evaluation\s+failed|all\s+vision\s+models\s+failed|please\s+re-run\s+grading/i.test(
+            qFeedbackStr
+          )
+        ) {
+          return;
+        }
         const qNum = Number(isAuto ? q.paper_info?.question_number ?? qIdx + 1 : q.question_number ?? qIdx + 1);
         const rawUnitTitle = String(
           (isAuto ? q.paper_info?.chapter_title : q.chapter_title) || "General Topic"
