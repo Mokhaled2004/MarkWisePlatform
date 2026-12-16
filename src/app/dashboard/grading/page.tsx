@@ -607,6 +607,14 @@ export default function GradingQueuePage() {
       } else if (data?.status === "cancelled") {
         toast.info("Batch Cancelled", "Paper returned to Pending status.");
         await fetchQueue();
+      } else if (data?.status === "deferred") {
+        const doneQs = Number(data?.completed_questions || 0);
+        toast.info(
+          "Auto-Resuming In Background",
+          doneQs > 0
+            ? `${doneQs} question(s) saved — waiting for AI model recovery to finish remaining.`
+            : "Waiting for AI model recovery — will resume automatically."
+        );
       } else {
         toast.info("Still In Overnight Queue", "Your graded report will be ready within 24 hours.");
       }
@@ -957,6 +965,8 @@ export default function GradingQueuePage() {
                       {group.items.map((item) => {
                         const isPending = item.submission_status === "PENDING_GRADING";
                         const isBatchPending = item.submission_status === "BATCH_PENDING";
+                        const isDeferredPending = item.submission_status === "DEFERRED_GRADING";
+                        const isQueuedAsync = isBatchPending || isDeferredPending;
                         const isRowGrading = gradingRowId === item.id;
                         const effectiveScore =
                           item.teacher_score_override !== null &&
@@ -996,6 +1006,10 @@ export default function GradingQueuePage() {
                                 <span className="text-sky-600 dark:text-sky-400 font-semibold text-[11px]">
                                   Queued · Ready within 24h
                                 </span>
+                              ) : isDeferredPending ? (
+                                <span className="text-amber-700 dark:text-amber-300 font-semibold text-[11px]">
+                                  Models busy · Auto-resuming
+                                </span>
                               ) : isPending ? (
                                 <span className="text-muted font-semibold">
                                   — / {item.total_marks_available}
@@ -1019,18 +1033,26 @@ export default function GradingQueuePage() {
                                     ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
                                     : isBatchPending
                                     ? "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"
+                                    : isDeferredPending
+                                    ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200"
                                     : item.submission_status === "REVIEWED"
                                     ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
                                     : "bg-primary/15 text-primary"
                                 }`}
                               >
-                                {isBatchPending && (
-                                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
+                                {isQueuedAsync && (
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full animate-pulse ${
+                                      isDeferredPending ? "bg-amber-500" : "bg-sky-500"
+                                    }`}
+                                  />
                                 )}
                                 {isPending
                                   ? "Pending"
                                   : isBatchPending
                                   ? "Batch · Within 24h"
+                                  : isDeferredPending
+                                  ? "Auto-resuming"
                                   : item.submission_status === "REVIEWED"
                                   ? "Reviewed"
                                   : "AI Graded"}
@@ -1047,7 +1069,7 @@ export default function GradingQueuePage() {
                                 >
                                   View PDF
                                 </button>
-                                {isBatchPending && (
+                                {isQueuedAsync && (
                                   <button
                                     type="button"
                                     disabled={syncingBatchId === item.id}
@@ -1057,7 +1079,7 @@ export default function GradingQueuePage() {
                                     {syncingBatchId === item.id ? "Checking..." : "Check Status"}
                                   </button>
                                 )}
-                                {!isPending && !isBatchPending && (
+                                {!isPending && !isQueuedAsync && (
                                 <>
                                   <button
                                     type="button"
@@ -1159,14 +1181,18 @@ export default function GradingQueuePage() {
                                 </>
                                 )}
 
-                                {isBatchPending ? (
+                                {isQueuedAsync ? (
                                   <button
                                     type="button"
                                     disabled={cancellingBatchId === item.id}
                                     onClick={() => handleCancelBatch(item.id)}
                                     className="px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
                                   >
-                                    {cancellingBatchId === item.id ? "Cancelling..." : "Cancel Batch"}
+                                    {cancellingBatchId === item.id
+                                      ? "Cancelling..."
+                                      : isDeferredPending
+                                      ? "Cancel"
+                                      : "Cancel Batch"}
                                   </button>
                                 ) : (
                                   <button

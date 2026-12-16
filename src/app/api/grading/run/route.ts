@@ -102,6 +102,17 @@ async function postFormLongTimeout(
   });
 }
 
+class DeferredHandoffError extends Error {
+  jobId: string;
+  completedQuestions: number;
+  constructor(jobId: string, completedQuestions: number) {
+    super("Grading deferred in background while waiting for AI models.");
+    this.name = "DeferredHandoffError";
+    this.jobId = jobId;
+    this.completedQuestions = completedQuestions;
+  }
+}
+
 interface CachedQuestionEntry {
   subject_code: string;
   paper_title: string;
@@ -171,6 +182,8 @@ async function gradeSingleSubmission(params: {
       }
       const deadline = Date.now() + 12 * 60 * 1000;
       let completedReport: Record<string, unknown> | null = null;
+      let lastJobStatus = "queued";
+      let lastCompletedQ = 0;
       while (Date.now() < deadline) {
         if (signal?.aborted) throw new Error("Grading cancelled.");
         await new Promise((r) => setTimeout(r, 2500));
@@ -183,7 +196,10 @@ async function gradeSingleSubmission(params: {
           status?: string;
           report?: Record<string, unknown>;
           error?: string;
+          completed_questions?: number;
         };
+        if (job.status) lastJobStatus = job.status;
+        if (typeof job.completed_questions === "number") lastCompletedQ = job.completed_questions;
         if (job.status === "completed" && job.report) {
           completedReport = job.report;
           break;
@@ -194,8 +210,14 @@ async function gradeSingleSubmission(params: {
             "Grading could not be completed right now. Please try again in a moment."
           );
         }
+        if (job.status === "cancelled") {
+          throw new Error("Grading cancelled.");
+        }
       }
       if (!completedReport) {
+        if (lastJobStatus === "deferred" || lastJobStatus === "queued" || lastJobStatus === "processing") {
+          throw new DeferredHandoffError(enq.job_id, lastCompletedQ);
+        }
         throw new Error("Grading is taking longer than expected. Please try again in a moment.");
       }
       onStep?.(3);
@@ -680,6 +702,33 @@ export async function POST(request: Request) {
                   student_name: row.sub.student_name,
                 });
               } catch (err: unknown) {
+                if (err instanceof DeferredHandoffError) {
+                  await withDbRetry(() =>
+                    db
+                      .update(studentSubmissions)
+                      .set({
+                        submission_status: "DEFERRED_GRADING",
+                        report_data: {
+                          deferred_job_id: err.jobId,
+                          is_deferred: true,
+                          completed_questions: err.completedQuestions,
+                        },
+                      })
+                      .where(eq(studentSubmissions.id, row.sub.id))
+                  );
+                  results.push({
+                    submission_id: row.sub.id,
+                    student_name: row.sub.student_name,
+                    ok: false,
+                    error: "Models are busy — progress saved and auto-resuming in background.",
+                  });
+                  emit("student_error", {
+                    submission_id: row.sub.id,
+                    student_name: row.sub.student_name,
+                    error: "Models are busy — progress saved and auto-resuming in background.",
+                  });
+                  continue;
+                }
                 if (request.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
                   emit("cancelled", {
                     graded_count: results.filter((r) => r.ok).length,

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
-import { assignments, studentSubmissions } from "@/lib/db/schema";
+import { assignments, notifications, studentSubmissions } from "@/lib/db/schema";
 import { computeGradeFromBoundaries } from "@/lib/grade-boundaries";
 import { fetchPaperGradeBoundaries } from "@/lib/server/grade-boundaries";
 
@@ -30,7 +31,10 @@ export async function POST(request: Request) {
 
     const { sub, asg } = rows[0];
     const rd = (sub.report_data || {}) as Record<string, unknown>;
-    const batchJobId = typeof rd.batch_job_id === "string" ? rd.batch_job_id : "";
+    const batchJobId =
+      (typeof rd.batch_job_id === "string" && rd.batch_job_id) ||
+      (typeof rd.deferred_job_id === "string" && rd.deferred_job_id) ||
+      "";
     if (!batchJobId) {
       return NextResponse.json({ status: sub.submission_status, updated: false });
     }
@@ -51,6 +55,8 @@ export async function POST(request: Request) {
       status?: string;
       report?: Record<string, unknown>;
       error?: string;
+      completed_questions?: number;
+      defer_count?: number;
     };
 
     if (job.status === "completed" && job.report) {
@@ -64,8 +70,8 @@ export async function POST(request: Request) {
         : null;
       const grade = gradeRes?.grade || String(rep.grade || "U");
 
-      await withDbRetry(() =>
-        db
+      await withDbRetry(async () => {
+        await db
           .update(studentSubmissions)
           .set({
             total_marks_awarded: awarded,
@@ -75,8 +81,20 @@ export async function POST(request: Request) {
             submission_status: "AI_GRADED",
             report_data: rep,
           })
-          .where(eq(studentSubmissions.id, sub.id))
-      );
+          .where(eq(studentSubmissions.id, sub.id));
+
+        if (asg.teacher_id) {
+          await db.insert(notifications).values({
+            id: `notif_${crypto.randomUUID()}`,
+            user_id: asg.teacher_id,
+            title: "Grading Complete",
+            message: `${sub.student_name}'s ${asg.title} paper is graded (${awarded}/${available} · ${grade}).`,
+            type: "GRADING_COMPLETE",
+            is_read: false,
+            link: "/dashboard/grading",
+          });
+        }
+      });
 
       return NextResponse.json({ status: "completed", updated: true });
     }
@@ -110,6 +128,8 @@ export async function POST(request: Request) {
     return NextResponse.json({
       status: job.status || "batch_submitted",
       updated: false,
+      completed_questions: job.completed_questions ?? 0,
+      defer_count: job.defer_count ?? 0,
       estimated_eta: "Within 24 hours",
     });
   } catch (err) {

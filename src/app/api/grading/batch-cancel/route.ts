@@ -28,15 +28,18 @@ export async function POST(request: Request) {
     if (sub.submission_status === "PENDING_GRADING") {
       return NextResponse.json({ ok: true, status: "PENDING_GRADING" });
     }
-    if (sub.submission_status !== "BATCH_PENDING") {
+    if (sub.submission_status !== "BATCH_PENDING" && sub.submission_status !== "DEFERRED_GRADING") {
       return NextResponse.json(
-        { error: "Only submissions currently in the batch queue can be cancelled." },
+        { error: "Only submissions currently in the batch or auto-resume queue can be cancelled." },
         { status: 400 }
       );
     }
 
     const rd = (sub.report_data || {}) as Record<string, unknown>;
-    const batchJobId = typeof rd.batch_job_id === "string" ? rd.batch_job_id : "";
+    const batchJobId =
+      (typeof rd.batch_job_id === "string" && rd.batch_job_id) ||
+      (typeof rd.deferred_job_id === "string" && rd.deferred_job_id) ||
+      "";
 
     if (batchJobId) {
       await fetch(
