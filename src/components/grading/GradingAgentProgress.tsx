@@ -25,6 +25,7 @@ export interface GradingAgentRun {
   batchTotal?: number;
   currentStudent?: string;
   gradedCount?: number;
+  deferredItems?: FailedSubmissionItem[];
   failedItems?: FailedSubmissionItem[];
   retryContext?: {
     assignmentId?: string;
@@ -80,11 +81,14 @@ export function GradingAgentProgress({
       : Math.max(1, run.steps.length - run.activeStep);
 
   const hasPartialFailures = Boolean(run.failedItems && run.failedItems.length > 0);
+  const hasDeferred = Boolean(run.deferredItems && run.deferredItems.length > 0);
 
   const headerLabel =
     run.status === "done"
       ? hasPartialFailures
         ? `Done (${run.failedItems!.length} failed)`
+        : hasDeferred
+        ? "Still cooking in background"
         : "Grading complete"
       : run.status === "cancelled"
       ? "Grading cancelled"
@@ -145,10 +149,16 @@ export function GradingAgentProgress({
               <div className="flex items-center gap-2.5 min-w-0">
                 {run.status === "running" ? (
                   <CatLoader inline size={24} speed={2} />
-                ) : run.status === "done" && !hasPartialFailures ? (
+                ) : run.status === "done" && !hasPartialFailures && !hasDeferred ? (
                   <span className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
                     <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                    </svg>
+                  </span>
+                ) : run.status === "done" && !hasPartialFailures && hasDeferred ? (
+                  <span className="w-5 h-5 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0">
+                    <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 6v6l4 2" />
                     </svg>
                   </span>
                 ) : (
@@ -299,6 +309,22 @@ export function GradingAgentProgress({
                 );
               })}
             </div>
+
+            {/* Deferred background cooking banner */}
+            {hasDeferred && run.deferredItems && (
+              <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 p-2.5 space-y-1.5">
+                <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                  {run.deferredItems.length} submission{run.deferredItems.length === 1 ? "" : "s"} cooking in background
+                </p>
+                <div className="max-h-24 overflow-y-auto no-scrollbar space-y-1">
+                  {run.deferredItems.map((d) => (
+                    <p key={d.submission_id} className="text-[10px] text-amber-800 dark:text-amber-200 truncate">
+                      <span className="font-bold">{d.student_name}:</span> {d.error}
+                    </p>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Partial failure list + Retry button */}
             {hasPartialFailures && run.failedItems && (

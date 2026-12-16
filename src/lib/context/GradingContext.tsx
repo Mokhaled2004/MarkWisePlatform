@@ -171,6 +171,20 @@ export function GradingProvider({ children }: { children: React.ReactNode }) {
                 stepDurations: updatedDurations,
               };
             });
+          } else if (eventName === "student_deferred") {
+            const deferredEntry: FailedSubmissionItem = {
+              submission_id: String(data.submission_id || ""),
+              student_name: String(data.student_name || "Student"),
+              error: String(data.message || "Still cooking — progress saved & auto-resuming in background."),
+            };
+            setAgentRun((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    deferredItems: [...(prev.deferredItems || []), deferredEntry],
+                  }
+                : null
+            );
           } else if (eventName === "student_error") {
             const failedEntry: FailedSubmissionItem = {
               submission_id: String(data.submission_id || ""),
@@ -216,6 +230,9 @@ export function GradingProvider({ children }: { children: React.ReactNode }) {
             const now = Date.now();
             const finalStepDur = now - stepStartRef.current;
             const gradedCount = Number(data.graded_count || 0);
+            const deferredList = Array.isArray(data.deferred)
+              ? (data.deferred as FailedSubmissionItem[])
+              : [];
             const failedList = Array.isArray(data.failed)
               ? (data.failed as FailedSubmissionItem[])
               : [];
@@ -228,6 +245,7 @@ export function GradingProvider({ children }: { children: React.ReactNode }) {
                 status: "done",
                 finishedAt: now,
                 gradedCount,
+                deferredItems: deferredList.length ? deferredList : prev.deferredItems,
                 failedItems: failedList,
                 stepDurations: {
                   ...prev.stepDurations,
@@ -240,6 +258,12 @@ export function GradingProvider({ children }: { children: React.ReactNode }) {
               toast.warning(
                 "Grading Finished with Errors",
                 `Graded ${gradedCount} submission(s); ${failedList.length} failed.`,
+                { persist: true, link: "/dashboard/grading" }
+              );
+            } else if (deferredList.length > 0) {
+              toast.info(
+                "Still Cooking in Background",
+                `${deferredList.length} submission(s) saved progress & auto-resuming once models recover.`,
                 { persist: true, link: "/dashboard/grading" }
               );
             } else {

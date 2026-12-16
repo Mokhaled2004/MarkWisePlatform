@@ -390,6 +390,38 @@ export default function GradingQueuePage() {
     fetchQueue();
   }, [fetchPapers, fetchQueue]);
 
+  // Auto-poll any DEFERRED_GRADING rows every 20s so they flip to AI Graded automatically
+  useEffect(() => {
+    const deferredRows = queue.filter((item) => item.submission_status === "DEFERRED_GRADING");
+    if (deferredRows.length === 0) return;
+
+    const timer = setInterval(async () => {
+      let anyUpdated = false;
+      for (const row of deferredRows) {
+        try {
+          const res = await fetch("/api/grading/batch-sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ submission_id: row.id }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.status === "completed" || data?.status === "failed" || data?.status === "cancelled") {
+              anyUpdated = true;
+            }
+          }
+        } catch {
+          // ignore transient poll errors
+        }
+      }
+      if (anyUpdated) {
+        await fetchQueue();
+      }
+    }, 20000);
+
+    return () => clearInterval(timer);
+  }, [queue, fetchQueue]);
+
   const paperOptions: DropdownOption[] = useMemo(
     () =>
       savedPapers.map((p: any) => {
@@ -1008,7 +1040,7 @@ export default function GradingQueuePage() {
                                 </span>
                               ) : isDeferredPending ? (
                                 <span className="text-amber-700 dark:text-amber-300 font-semibold text-[11px]">
-                                  Models busy · Auto-resuming
+                                  Still cooking · Progress saved
                                 </span>
                               ) : isPending ? (
                                 <span className="text-muted font-semibold">
@@ -1052,7 +1084,7 @@ export default function GradingQueuePage() {
                                   : isBatchPending
                                   ? "Batch · Within 24h"
                                   : isDeferredPending
-                                  ? "Auto-resuming"
+                                  ? "Cooking · Auto-resuming"
                                   : item.submission_status === "REVIEWED"
                                   ? "Reviewed"
                                   : "AI Graded"}

@@ -661,6 +661,7 @@ export async function POST(request: Request) {
             submission_id: string;
             student_name: string;
             ok: boolean;
+            deferred?: boolean;
             error?: string;
           }> = [];
 
@@ -720,12 +721,13 @@ export async function POST(request: Request) {
                     submission_id: row.sub.id,
                     student_name: row.sub.student_name,
                     ok: false,
-                    error: "Models are busy — progress saved and auto-resuming in background.",
+                    deferred: true,
+                    error: "Still cooking — progress saved & auto-resuming in background.",
                   });
-                  emit("student_error", {
+                  emit("student_deferred", {
                     submission_id: row.sub.id,
                     student_name: row.sub.student_name,
-                    error: "Models are busy — progress saved and auto-resuming in background.",
+                    message: "Still cooking — progress saved & auto-resuming in background.",
                   });
                   continue;
                 }
@@ -753,10 +755,11 @@ export async function POST(request: Request) {
             }
 
             const succeeded = results.filter((r) => r.ok).length;
-            const failed = results.filter((r) => !r.ok);
+            const deferred = results.filter((r) => !r.ok && r.deferred);
+            const failed = results.filter((r) => !r.ok && !r.deferred);
             await finalizeCreditsAndNotification(succeeded);
 
-            if (succeeded === 0 && failed.length > 0) {
+            if (succeeded === 0 && deferred.length === 0 && failed.length > 0) {
               emit("error", {
                 error: failed[0].error || "Grading failed",
                 failed,
@@ -765,6 +768,8 @@ export async function POST(request: Request) {
             } else {
               emit("complete", {
                 graded_count: succeeded,
+                deferred_count: deferred.length,
+                deferred,
                 failed_count: failed.length,
                 failed,
                 cached_questions: activeCache,
