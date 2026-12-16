@@ -79,8 +79,12 @@ export default function SyllabusPage() {
       if (token) headers["Authorization"] = `Bearer ${token}`;
 
       const cohortQuery = activeCohort?.id ? `&cohort_id=${encodeURIComponent(activeCohort.id)}` : "";
+      const unitQuery =
+        Array.isArray(activeCohort?.unit_codes) && activeCohort.unit_codes.length > 0
+          ? `&unit_codes=${encodeURIComponent(activeCohort.unit_codes.join(","))}`
+          : "";
       const res = await fetch(
-        `/api/syllabus/custom?subject_code=${encodeURIComponent(subjectCode)}${cohortQuery}`,
+        `/api/syllabus/custom?subject_code=${encodeURIComponent(subjectCode)}${unitQuery}${cohortQuery}`,
         { headers }
       );
       if (res.ok) {
@@ -647,7 +651,11 @@ export default function SyllabusPage() {
               setModalOpen(false);
               setEditingChapter(null);
             }}
-            subjectCode={subjectCode}
+            subjectCode={
+              Array.isArray(activeCohort?.unit_codes) && activeCohort.unit_codes.length === 1
+                ? activeCohort.unit_codes[0]
+                : subjectCode
+            }
             officialUnits={chapters}
             editingChapter={editingChapter}
             defaultChapterNumber={customChapters.length + 1}

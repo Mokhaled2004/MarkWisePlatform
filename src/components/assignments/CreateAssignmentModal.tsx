@@ -89,11 +89,15 @@ export function CreateAssignmentModal({
     if (token) headers["Authorization"] = `Bearer ${token}`;
 
     const cohortQuery = currentCohort?.id ? `&cohort_id=${encodeURIComponent(currentCohort.id)}` : "";
+    const unitQuery =
+      Array.isArray(currentCohort?.unit_codes) && currentCohort.unit_codes.length > 0
+        ? `&unit_codes=${encodeURIComponent(currentCohort.unit_codes.join(","))}`
+        : "";
     Promise.all([
-      fetch(`/api/syllabus/custom?subject_code=${encodeURIComponent(subjectCode)}${cohortQuery}`, { headers })
+      fetch(`/api/syllabus/custom?subject_code=${encodeURIComponent(subjectCode)}${unitQuery}${cohortQuery}`, { headers })
         .then((r) => (r.ok ? r.json() : { chapters: [] }))
         .catch(() => ({ chapters: [] })),
-      fetch(`/api/syllabus?subject_code=${encodeURIComponent(subjectCode)}`)
+      fetch(`/api/syllabus?subject_code=${encodeURIComponent(subjectCode)}${unitQuery}`)
         .then((r) => (r.ok ? r.json() : { chapters: [] }))
         .catch(() => ({ chapters: [] })),
     ])

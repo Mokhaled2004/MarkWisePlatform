@@ -43,10 +43,29 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const subjectCode = (searchParams.get("subject_code") || "WST01").trim().toUpperCase();
+    const unitCodesParam = (searchParams.get("unit_codes") || "").trim();
     const cohortId = (searchParams.get("cohort_id") || "").trim();
     const auth = getAuth(request);
 
     const sql = await ensureTable();
+
+    let targetCodes: string[] = unitCodesParam
+      .split(",")
+      .map((u) => u.trim().toUpperCase())
+      .filter(Boolean);
+
+    if (targetCodes.length === 0) {
+      const unitRows = (await sql
+        .query(
+          `SELECT unit_code FROM curriculum_units WHERE UPPER(subject_code) = $1 ORDER BY sort_order ASC`,
+          [subjectCode]
+        )
+        .catch(() => [])) as Array<{ unit_code?: string }>;
+      const fromUnits = unitRows
+        .map((r) => String(r.unit_code || "").trim().toUpperCase())
+        .filter(Boolean);
+      targetCodes = Array.from(new Set([subjectCode, ...fromUnits]));
+    }
 
     if (auth.role === "student") {
       const linkRows = (cohortId
@@ -69,9 +88,9 @@ export async function GET(request: Request) {
                 parent_unit_id, parent_unit_number, parent_unit_title,
                 selected_topics, resources, notes, order_index, created_at
          FROM teacher_custom_chapters
-         WHERE teacher_id = ANY($1::text[]) AND UPPER(subject_code) = $2
+         WHERE teacher_id = ANY($1::text[]) AND UPPER(subject_code) = ANY($2::text[])
          ORDER BY order_index ASC, created_at ASC`,
-        [teacherIds, subjectCode]
+        [teacherIds, targetCodes]
       );
       return NextResponse.json({ chapters: rows });
     }
@@ -81,9 +100,9 @@ export async function GET(request: Request) {
               parent_unit_id, parent_unit_number, parent_unit_title,
               selected_topics, resources, notes, order_index, created_at
        FROM teacher_custom_chapters
-       WHERE teacher_id = $1 AND UPPER(subject_code) = $2
+       WHERE teacher_id = $1 AND UPPER(subject_code) = ANY($2::text[])
        ORDER BY order_index ASC, created_at ASC`,
-      [auth.userId, subjectCode]
+      [auth.userId, targetCodes]
     );
 
     return NextResponse.json({ chapters: rows });
