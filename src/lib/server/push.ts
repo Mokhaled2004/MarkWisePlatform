@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import webpush from "web-push";
+import * as webpush from "web-push";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
 import { notifications, pushSubscriptions } from "@/lib/db/schema";
