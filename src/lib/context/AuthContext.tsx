@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
 import { AuthUser, AuthResponse, LoginCredentials, RegisterData, loginApi, registerApi, clearSession, getStoredUser } from "@/lib/api/auth";
+import { syncExistingPushSubscription, unsubscribeFromPushNotifications } from "@/lib/push-client";
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -56,6 +57,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
       setUser(response.user);
+      void syncExistingPushSubscription(response.user.id);
       return response;
     } finally {
       setIsLoading(false);
@@ -73,6 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
       setUser(response.user);
+      void syncExistingPushSubscription(response.user.id);
       return response;
     } finally {
       setIsLoading(false);
@@ -80,6 +83,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    const uid = user?.id;
+    void unsubscribeFromPushNotifications(uid);
     clearSession();
     setUser(null);
     if (typeof window !== "undefined") {

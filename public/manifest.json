@@ -1,0 +1,21 @@
+{
+  "name": "MarkWise",
+  "short_name": "MarkWise",
+  "description": "AI-Assisted Marking & Diagnostic Reporting for Pearson Edexcel",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#faf7f2",
+  "theme_color": "#1a1816",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

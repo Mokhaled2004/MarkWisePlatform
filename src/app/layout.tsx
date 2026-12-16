@@ -60,6 +60,7 @@ const andersonGrotesk = localFont({
 export const metadata: Metadata = {
   title: "MarkWise — Automated Exam Corrector",
   description: "AI-powered exam evaluation and classroom grading platform",
+  manifest: "/manifest.json",
   icons: {
     icon: "/logo.png",
     shortcut: "/logo.png",

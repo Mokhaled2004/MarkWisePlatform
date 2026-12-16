@@ -87,6 +87,8 @@ export default function GradingQueuePage() {
 
   // Filter & Search
   const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "GRADED" | "REVIEWED">("ALL");
+  const [taskTypeFilter, setTaskTypeFilter] = useState<string>("ALL");
+  const [studentFilter, setStudentFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
 
   // Active grading states (global context persists across dashboard navigation)
@@ -227,6 +229,7 @@ export default function GradingQueuePage() {
 
   // Marked PDF Preview Modal
   const [downloadingMarkedId, setDownloadingMarkedId] = useState<string | null>(null);
+  const pdfPreviewAbortRef = useRef<AbortController | null>(null);
   const [pdfPreview, setPdfPreview] = useState<{
     open: boolean;
     title: string;
@@ -237,6 +240,9 @@ export default function GradingQueuePage() {
   }>({ open: false, title: "", url: null, fileName: "", loading: false });
 
   const closePdfPreview = () => {
+    pdfPreviewAbortRef.current?.abort();
+    pdfPreviewAbortRef.current = null;
+    setDownloadingMarkedId(null);
     setPdfPreview((prev) => {
       if (prev.url) window.URL.revokeObjectURL(prev.url);
       return { open: false, title: "", url: null, fileName: "", loading: false };
@@ -244,6 +250,10 @@ export default function GradingQueuePage() {
   };
 
   const handleMarkedPaperPdf = async (item: QueueItem, groupTitle: string) => {
+    pdfPreviewAbortRef.current?.abort();
+    const controller = new AbortController();
+    pdfPreviewAbortRef.current = controller;
+
     const fileName = buildPdfFileName(
       item.student_name,
       item.assignment_title || groupTitle,
@@ -267,6 +277,7 @@ export default function GradingQueuePage() {
       const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
       const res = await fetch(`/api/reports/source-file?id=${encodeURIComponent(item.id)}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: controller.signal,
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Original paper file not found" }));
@@ -274,6 +285,8 @@ export default function GradingQueuePage() {
       }
       const sourceMime = res.headers.get("content-type") || "application/pdf";
       const sourceBytes = new Uint8Array(await res.arrayBuffer());
+      if (controller.signal.aborted) return;
+
       const stampConfig = loadStampConfig();
       const score =
         item.teacher_score_override !== null && item.teacher_score_override !== undefined
@@ -295,6 +308,7 @@ export default function GradingQueuePage() {
         assignmentTitle: item.assignment_title,
         subjectCode: item.subject_code,
       });
+      if (controller.signal.aborted) return;
 
       const pdfBlob = new Blob([new Uint8Array(finalBytes)], { type: "application/pdf" });
       const url = window.URL.createObjectURL(pdfBlob);
@@ -304,17 +318,27 @@ export default function GradingQueuePage() {
         loading: false,
       }));
     } catch (err: unknown) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+        return;
+      }
       closePdfPreview();
       toast.error(
         "Marked Paper Unavailable",
         err instanceof Error ? err.message : "Could not annotate student paper."
       );
     } finally {
-      setDownloadingMarkedId(null);
+      if (pdfPreviewAbortRef.current === controller) {
+        pdfPreviewAbortRef.current = null;
+        setDownloadingMarkedId(null);
+      }
     }
   };
 
   const handleViewSourcePdf = async (item: QueueItem, groupTitle: string) => {
+    pdfPreviewAbortRef.current?.abort();
+    const controller = new AbortController();
+    pdfPreviewAbortRef.current = controller;
+
     const fileName = buildPdfFileName(
       item.student_name,
       item.assignment_title || groupTitle,
@@ -335,20 +359,29 @@ export default function GradingQueuePage() {
       const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
       const res = await fetch(`/api/reports/source-file?id=${encodeURIComponent(item.id)}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
+        signal: controller.signal,
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({ error: "Submitted file not found" }));
         throw new Error(err.error || "Submitted file not found");
       }
       const blob = await res.blob();
+      if (controller.signal.aborted) return;
       const url = window.URL.createObjectURL(blob);
       setPdfPreview((prev) => ({ ...prev, url, loading: false }));
     } catch (err: unknown) {
+      if (controller.signal.aborted || (err instanceof Error && err.name === "AbortError")) {
+        return;
+      }
       closePdfPreview();
       toast.error(
         "Submission Unavailable",
         err instanceof Error ? err.message : "Could not load submitted PDF."
       );
+    } finally {
+      if (pdfPreviewAbortRef.current === controller) {
+        pdfPreviewAbortRef.current = null;
+      }
     }
   };
 
@@ -437,6 +470,36 @@ export default function GradingQueuePage() {
     [savedPapers]
   );
 
+  const taskTypeOptions: DropdownOption[] = useMemo(() => {
+    const labelMap: Record<string, string> = {
+      pastpaper: "Past Paper",
+      classified: "Classified",
+      quiz: "Quiz",
+      mock: "Mock",
+      homework: "Homework",
+    };
+    const types = Array.from(
+      new Set(queue.map((i) => (i.assignment_type || "").toLowerCase()).filter(Boolean))
+    ).sort();
+    return [
+      { value: "ALL", label: "All Tasks" },
+      ...types.map((t) => ({
+        value: t,
+        label: labelMap[t] || t.charAt(0).toUpperCase() + t.slice(1),
+      })),
+    ];
+  }, [queue]);
+
+  const studentOptions: DropdownOption[] = useMemo(() => {
+    const names = Array.from(
+      new Set(queue.map((i) => i.student_name.trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+    return [
+      { value: "ALL", label: "All Students" },
+      ...names.map((name) => ({ value: name, label: name })),
+    ];
+  }, [queue]);
+
   // Filter queue items first
   const filteredQueue = useMemo(() => {
     return queue.filter((item) => {
@@ -454,9 +517,17 @@ export default function GradingQueuePage() {
           ? item.submission_status === "AI_GRADED" || item.submission_status === "GRADED"
           : item.submission_status === "REVIEWED";
 
-      return matchesSearch && matchesStatus;
+      const matchesTaskType =
+        taskTypeFilter === "ALL"
+          ? true
+          : (item.assignment_type || "").toLowerCase() === taskTypeFilter;
+
+      const matchesStudent =
+        studentFilter === "ALL" ? true : item.student_name.trim() === studentFilter;
+
+      return matchesSearch && matchesStatus && matchesTaskType && matchesStudent;
     });
-  }, [queue, searchQuery, statusFilter]);
+  }, [queue, searchQuery, statusFilter, taskTypeFilter, studentFilter]);
 
   // Group filtered items by Assignment
   const assignmentGroups: AssignmentGroup[] = useMemo(() => {
@@ -705,21 +776,41 @@ export default function GradingQueuePage() {
         </div>
       </div>
 
-      {/* Search & Status Tabs */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="relative max-w-sm w-full">
-          <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-muted">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </span>
-          <input
-            type="text"
-            placeholder="Search student, candidate #, or assignment..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-10 pl-10 pr-4 rounded-full bg-surface border border-border text-xs text-foreground placeholder:text-muted/60 focus:border-secondary outline-hidden transition-all shadow-2xs"
-          />
+      {/* Search, Task/Student Filters & Status Tabs */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 flex-1">
+          <div className="relative max-w-xs w-full sm:w-64">
+            <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-muted">
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </span>
+            <input
+              type="text"
+              placeholder="Search student, candidate #, or assignment..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-10 pl-10 pr-4 rounded-full bg-surface border border-border text-xs text-foreground placeholder:text-muted/60 focus:border-secondary outline-hidden transition-all shadow-2xs"
+            />
+          </div>
+
+          <div className="w-40">
+            <RoundedDropdown
+              value={taskTypeFilter}
+              onChange={setTaskTypeFilter}
+              options={taskTypeOptions}
+              placeholder="All Tasks"
+            />
+          </div>
+
+          <div className="w-48">
+            <RoundedDropdown
+              value={studentFilter}
+              onChange={setStudentFilter}
+              options={studentOptions}
+              placeholder="All Students"
+            />
+          </div>
         </div>
 
         <div className="flex items-center h-10 bg-surface border border-border rounded-full p-1 gap-1 shadow-2xs overflow-x-auto no-scrollbar">
@@ -1138,10 +1229,10 @@ export default function GradingQueuePage() {
                                     type="button"
                                     disabled={!!downloadingMarkedId}
                                     onClick={() => handleMarkedPaperPdf(item, group.title)}
-                                    className="px-3.5 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 text-[11px] font-bold transition-all cursor-pointer"
+                                    className="px-3.5 py-1.5 rounded-full bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-700 text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer"
                                     title="Preview & download student paper annotated with red-ink marks & stamp"
                                   >
-                                    {downloadingMarkedId === item.id ? "PDF..." : "Marked PDF"}
+                                    {downloadingMarkedId === item.id ? "Loading Marked PDF..." : "Marked PDF"}
                                   </button>
                                   {(() => {
                                     const rd = item.report_data || {};

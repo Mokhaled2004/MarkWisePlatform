@@ -4,6 +4,14 @@ import React, { useState, useRef, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNotifications, StoredNotification, NotificationType } from "@/lib/context/NotificationContext";
+import { useAuth } from "@/lib/context/AuthContext";
+import {
+  getActivePushSubscription,
+  isPushSupported,
+  subscribeToPushNotifications,
+  syncExistingPushSubscription,
+  unsubscribeFromPushNotifications,
+} from "@/lib/push-client";
 
 function getNotificationMedallion(type: NotificationType) {
   switch (type) {
@@ -63,16 +71,50 @@ function formatRelativeTime(dateString: string) {
 
 export function NotificationBell() {
   const pathname = usePathname();
+  const { user } = useAuth();
   const {
     notifications,
     unreadCount,
     markAsRead,
     markAllAsRead,
     deleteNotification,
+    toast,
   } = useNotifications();
 
   const [isOpen, setIsOpen] = useState(false);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!user?.id || !isPushSupported()) return;
+    getActivePushSubscription().then((sub) => {
+      setPushEnabled(Boolean(sub));
+    });
+    void syncExistingPushSubscription(user.id);
+  }, [user?.id]);
+
+  const handleToggleDevicePush = async () => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    try {
+      if (pushEnabled) {
+        await unsubscribeFromPushNotifications(user?.id);
+        setPushEnabled(false);
+        toast.info("Device Alerts Off", "This device will no longer receive lock-screen alerts.");
+      } else {
+        const res = await subscribeToPushNotifications(user?.id);
+        if (res.ok) {
+          setPushEnabled(true);
+          toast.success("Device Alerts Enabled", "You will receive alerts on this device while logged in.");
+        } else {
+          toast.warning("Could Not Enable Alerts", res.reason || "Check browser notification permissions.");
+        }
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   // Close on outside click
   useEffect(() => {
@@ -141,15 +183,32 @@ export function NotificationBell() {
                 </p>
               </div>
 
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={markAllAsRead}
-                  className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
-                >
-                  Mark all read
-                </button>
-              )}
+              <div className="flex items-center gap-1.5">
+                {isPushSupported() && (
+                  <button
+                    type="button"
+                    onClick={handleToggleDevicePush}
+                    disabled={pushBusy}
+                    title={pushEnabled ? "Turn off lock-screen / desktop alerts on this device" : "Enable lock-screen / desktop alerts on this device"}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors cursor-pointer border ${
+                      pushEnabled
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
+                        : "bg-surface-hover text-muted hover:text-foreground border-border"
+                    }`}
+                  >
+                    {pushBusy ? "..." : pushEnabled ? "Alerts On" : "Enable Alerts"}
+                  </button>
+                )}
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={markAllAsRead}
+                    className="text-[11px] font-bold text-primary hover:underline cursor-pointer"
+                  >
+                    Mark all read
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Notification List */}

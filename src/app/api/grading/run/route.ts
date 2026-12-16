@@ -5,7 +5,8 @@ import http from "node:http";
 import https from "node:https";
 import { eq, and, sql } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
-import { studentSubmissions, assignments, notifications, users, subscriptions } from "@/lib/db/schema";
+import { studentSubmissions, assignments, users, subscriptions } from "@/lib/db/schema";
+import { sendUserNotification } from "@/lib/server/push";
 import { verifyToken } from "@/lib/server/auth-db";
 import { readSubmissionFile, getMimeType, saveCohortReportJson } from "@/lib/server/storage";
 import { resolveCohortSlugById } from "@/lib/server/cohort-paths";
@@ -467,20 +468,17 @@ export async function POST(request: Request) {
               updated_at: new Date(),
             },
           });
+      });
 
-        await db.insert(notifications).values({
-          id: `notif_${crypto.randomUUID()}`,
-          user_id: notifyUserId,
-          title: "AI Grading Complete",
-          message:
-            targets.length === 1
-              ? `Graded ${targets[0].sub.student_name} for "${asg.title}"`
-              : `Graded ${succeeded}/${targets.length} submissions for "${asg.title}"`,
-          type: "success",
-          link: "/dashboard/grading",
-          is_read: false,
-          created_at: new Date(),
-        });
+      await sendUserNotification({
+        userId: notifyUserId,
+        title: "AI Grading Complete",
+        message:
+          targets.length === 1
+            ? `Graded ${targets[0].sub.student_name} for "${asg.title}"`
+            : `Graded ${succeeded}/${targets.length} submissions for "${asg.title}"`,
+        type: "success",
+        link: "/dashboard/grading",
       });
     };
 

@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
-import { assignments, notifications, studentSubmissions } from "@/lib/db/schema";
+import { assignments, studentSubmissions } from "@/lib/db/schema";
+import { sendUserNotification } from "@/lib/server/push";
 import { computeGradeFromBoundaries } from "@/lib/grade-boundaries";
 import { fetchPaperGradeBoundaries } from "@/lib/server/grade-boundaries";
 
@@ -70,8 +71,8 @@ export async function POST(request: Request) {
         : null;
       const grade = gradeRes?.grade || String(rep.grade || "U");
 
-      await withDbRetry(async () => {
-        await db
+      await withDbRetry(() =>
+        db
           .update(studentSubmissions)
           .set({
             total_marks_awarded: awarded,
@@ -81,20 +82,18 @@ export async function POST(request: Request) {
             submission_status: "AI_GRADED",
             report_data: rep,
           })
-          .where(eq(studentSubmissions.id, sub.id));
+          .where(eq(studentSubmissions.id, sub.id))
+      );
 
-        if (asg.teacher_id) {
-          await db.insert(notifications).values({
-            id: `notif_${crypto.randomUUID()}`,
-            user_id: asg.teacher_id,
-            title: "Grading Complete",
-            message: `${sub.student_name}'s ${asg.title} paper is graded (${awarded}/${available} · ${grade}).`,
-            type: "GRADING_COMPLETE",
-            is_read: false,
-            link: "/dashboard/grading",
-          });
-        }
-      });
+      if (asg.teacher_id) {
+        await sendUserNotification({
+          userId: asg.teacher_id,
+          title: "Grading Complete",
+          message: `${sub.student_name}'s ${asg.title} paper is graded (${awarded}/${available} · ${grade}).`,
+          type: "GRADING_COMPLETE",
+          link: "/dashboard/grading",
+        });
+      }
 
       return NextResponse.json({ status: "completed", updated: true });
     }

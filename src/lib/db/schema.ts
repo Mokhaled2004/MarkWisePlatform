@@ -146,6 +146,23 @@ export type NotificationSelect = typeof notifications.$inferSelect;
 export type NotificationInsert = typeof notifications.$inferInsert;
 
 /**
+ * Web Push Subscriptions in Neon PostgreSQL (session-scoped per logged-in browser/device)
+ */
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: varchar("id", { length: 100 }).primaryKey(),
+  user_id: varchar("user_id", { length: 100 }).notNull(),
+  endpoint: text("endpoint").notNull(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  expires_at: timestamp("expires_at"),
+  created_at: timestamp("created_at").defaultNow().notNull(),
+  updated_at: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type PushSubscriptionSelect = typeof pushSubscriptions.$inferSelect;
+export type PushSubscriptionInsert = typeof pushSubscriptions.$inferInsert;
+
+/**
  * Subscription Plans Catalog in Neon PostgreSQL
  */
 export const plans = pgTable("plans", {

@@ -4,6 +4,7 @@ import { eq, desc, and } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
 import { notifications } from "@/lib/db/schema";
 import { verifyToken } from "@/lib/server/auth-db";
+import { sendUserNotification } from "@/lib/server/push";
 
 export async function GET(request: Request) {
   try {
@@ -54,25 +55,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const notifId = `notif_${crypto.randomUUID()}`;
-
-    const inserted = await withDbRetry(async () => {
-      return await db
-        .insert(notifications)
-        .values({
-          id: notifId,
-          user_id,
-          title,
-          message,
-          type,
-          link,
-          is_read: false,
-          created_at: new Date(),
-        })
-        .returning();
+    const created = await sendUserNotification({
+      userId: user_id,
+      title,
+      message,
+      type,
+      link,
     });
 
-    return NextResponse.json({ notification: inserted[0] });
+    return NextResponse.json({ notification: created });
   } catch (err: unknown) {
     console.error("POST /api/notifications error:", err);
     return NextResponse.json(
