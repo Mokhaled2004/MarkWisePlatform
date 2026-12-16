@@ -800,6 +800,7 @@ export default function GradingQueuePage() {
               onChange={setTaskTypeFilter}
               options={taskTypeOptions}
               placeholder="All Tasks"
+              buttonClassName="h-10 !py-0 !rounded-full !bg-surface !text-xs !shadow-2xs"
             />
           </div>
 
@@ -809,6 +810,7 @@ export default function GradingQueuePage() {
               onChange={setStudentFilter}
               options={studentOptions}
               placeholder="All Students"
+              buttonClassName="h-10 !py-0 !rounded-full !bg-surface !text-xs !shadow-2xs"
             />
           </div>
         </div>

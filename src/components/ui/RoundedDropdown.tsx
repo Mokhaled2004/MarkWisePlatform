@@ -14,6 +14,7 @@ interface RoundedDropdownProps {
   options: DropdownOption[];
   placeholder?: string;
   className?: string;
+  buttonClassName?: string;
 }
 
 export function RoundedDropdown({
@@ -22,6 +23,7 @@ export function RoundedDropdown({
   options,
   placeholder = "Select an option",
   className = "",
+  buttonClassName = "",
 }: RoundedDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -45,7 +47,7 @@ export function RoundedDropdown({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full px-4 py-3 rounded-2xl bg-background border border-border text-foreground text-sm flex items-center justify-between transition-all hover:border-secondary/40 focus:outline-none focus:border-secondary cursor-pointer shadow-xs text-left"
+        className={`w-full px-4 py-3 rounded-2xl bg-background border border-border text-foreground text-sm flex items-center justify-between transition-all hover:border-secondary/40 focus:outline-none focus:border-secondary cursor-pointer shadow-xs text-left ${buttonClassName}`}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
       >

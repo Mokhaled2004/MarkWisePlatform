@@ -77,9 +77,10 @@ export function NotificationBell() {
     unreadCount,
     markAsRead,
     markAllAsRead,
-    deleteNotification,
     toast,
   } = useNotifications();
+
+  const visibleNotifications = notifications.filter((n) => !n.is_read);
 
   const [isOpen, setIsOpen] = useState(false);
   const [pushEnabled, setPushEnabled] = useState(false);
@@ -213,61 +214,58 @@ export function NotificationBell() {
 
             {/* Notification List */}
             <div className="overflow-y-auto no-scrollbar flex-1 space-y-2 pr-0.5">
-              {notifications.length === 0 ? (
+              {visibleNotifications.length === 0 ? (
                 <div className="py-10 text-center text-muted">
                   <div className="w-10 h-10 rounded-full bg-surface-hover text-muted mx-auto flex items-center justify-center mb-2">
                     <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M5 13l4 4L19 7" />
                     </svg>
                   </div>
-                  <p className="text-xs font-bold text-foreground">No notifications</p>
+                  <p className="text-xs font-bold text-foreground">No unread notifications</p>
                   <p className="text-[11px] text-muted mt-0.5">New updates and submissions will appear here.</p>
                 </div>
               ) : (
-                notifications.map((n: StoredNotification) => (
+                visibleNotifications.map((n: StoredNotification) => (
                   <div
                     key={n.id}
-                    onClick={() => {
-                      if (!n.is_read) markAsRead(n.id);
-                    }}
-                    className={`group relative p-3 rounded-2xl border transition-all flex items-start gap-3 cursor-pointer ${
-                      n.is_read
-                        ? "bg-surface hover:bg-surface-hover/70 border-border/60"
-                        : "bg-secondary-light/40 hover:bg-secondary-light/70 border-secondary/20 shadow-2xs"
-                    }`}
+                    onClick={() => markAsRead(n.id)}
+                    className="group relative p-3 rounded-2xl border transition-all flex items-start gap-3 cursor-pointer bg-secondary-light/40 hover:bg-secondary-light/70 border-secondary/20 shadow-2xs"
                   >
                     {/* Left Medallion */}
                     {getNotificationMedallion(n.type)}
 
                     {/* Content */}
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`text-xs font-black truncate ${n.is_read ? "text-foreground" : "text-foreground"}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-black truncate text-foreground">
                           {n.title}
                         </span>
-                        <span className="text-[10px] text-muted shrink-0 font-medium">
+                        <span className="text-[10px] text-muted shrink-0 font-medium leading-tight">
                           {formatRelativeTime(n.created_at)}
                         </span>
                       </div>
-                      <p className="text-[11px] text-muted mt-0.5 line-clamp-2 leading-relaxed">
-                        {n.message}
-                      </p>
+                      <div className="flex items-end justify-between gap-2 mt-0.5">
+                        <p className="text-[11px] text-muted line-clamp-2 leading-relaxed flex-1">
+                          {n.message}
+                        </p>
+                        {/* Mark as read (Eye icon) */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            markAsRead(n.id);
+                          }}
+                          className="opacity-0 group-hover:opacity-100 p-1 rounded-full hover:bg-surface-hover text-muted hover:text-foreground transition-all shrink-0 cursor-pointer"
+                          title="Mark as read"
+                          aria-label="Mark as read"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                          </svg>
+                        </button>
+                      </div>
                     </div>
-
-                    {/* Delete action on hover */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        deleteNotification(n.id);
-                      }}
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded-full hover:bg-surface-hover text-muted hover:text-destructive transition-all shrink-0 cursor-pointer"
-                      title="Clear"
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
                   </div>
                 ))
               )}
