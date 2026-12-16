@@ -1,10 +1,24 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useCohort } from "@/lib/context/CohortContext";
 import { RoundedDropdown, DropdownOption } from "@/components/ui/RoundedDropdown";
 import { CatLoader } from "@/components/ui/CatLoader";
+
+interface SubjectUnitOption {
+  unit_code: string;
+  short_label: string;
+  name: string;
+  papers_count: number;
+}
+
+interface MainSubjectItem {
+  code: string;
+  name: string;
+  board?: string;
+  units?: SubjectUnitOption[];
+}
 
 interface CreateCohortModalProps {
   isOpen: boolean;
@@ -20,9 +34,12 @@ const SESSION_SERIES_OPTIONS: DropdownOption[] = [
 export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
   const { createCohort } = useCohort();
   const [name, setName] = useState("");
-  const [subjectOptions, setSubjectOptions] = useState<DropdownOption[]>([]);
+  const [subjectsList, setSubjectsList] = useState<MainSubjectItem[]>([]);
   const [loadingSubjects, setLoadingSubjects] = useState(false);
   const [subjectCode, setSubjectCode] = useState("");
+  const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
+  const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(false);
+  const subjectDropdownRef = useRef<HTMLDivElement>(null);
   const [sessionSeries, setSessionSeries] = useState(SESSION_SERIES_OPTIONS[0].value);
   const [examYear, setExamYear] = useState("2026");
   const [isLoading, setIsLoading] = useState(false);
@@ -33,6 +50,18 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
     setExamYear(new Date().getFullYear().toString());
   }, []);
 
+  // Close nested subject dropdown on outside click
+  useEffect(() => {
+    if (!subjectDropdownOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (subjectDropdownRef.current && !subjectDropdownRef.current.contains(e.target as Node)) {
+        setSubjectDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onOutside);
+    return () => document.removeEventListener("mousedown", onOutside);
+  }, [subjectDropdownOpen]);
+
   // Fetch created subjects from DB whenever modal opens
   useEffect(() => {
     if (!isOpen) return;
@@ -42,26 +71,18 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
-        const list: Array<{ code: string; name: string; board?: string }> = Array.isArray(
-          data.subjects
-        )
-          ? data.subjects
-          : [];
-        const opts: DropdownOption[] = list.map((s) => ({
-          value: s.code,
-          label: s.board ? `${s.code} · ${s.name} (${s.board})` : `${s.code} · ${s.name}`,
-        }));
-        setSubjectOptions(opts);
-        if (opts.length > 0) {
+        const list: MainSubjectItem[] = Array.isArray(data.subjects) ? data.subjects : [];
+        setSubjectsList(list);
+        if (list.length > 0) {
           setSubjectCode((prev) =>
-            opts.some((o) => o.value === prev) ? prev : opts[0].value
+            list.some((s) => s.code === prev) ? prev : list[0].code
           );
         } else {
           setSubjectCode("");
         }
       })
       .catch(() => {
-        if (!cancelled) setSubjectOptions([]);
+        if (!cancelled) setSubjectsList([]);
       })
       .finally(() => {
         if (!cancelled) setLoadingSubjects(false);
@@ -102,10 +123,12 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
       await createCohort({
         name: name.trim(),
         subject_code: subjectCode.trim(),
+        unit_codes: selectedUnits,
         session_term: formattedSession,
       });
       // Reset form
       setName("");
+      setSelectedUnits([]);
       onClose();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to create cohort.");
@@ -182,22 +205,226 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
                 />
               </div>
 
-              {/* Subject / Syllabus - GORGEOUS ROUNDED DROPDOWN */}
-              <div className="space-y-1.5">
+              {/* Nested Main Subject -> Units Dropdown */}
+              <div className="space-y-1.5" ref={subjectDropdownRef}>
                 <label className="block text-xs font-bold text-foreground">
-                  Subject / Syllabus Code
+                  Main Subject &amp; Units
                 </label>
-                <RoundedDropdown
-                  value={subjectCode}
-                  onChange={setSubjectCode}
-                  options={subjectOptions}
-                  placeholder={
-                    loadingSubjects
-                      ? "Loading subjects..."
-                      : "No synced subjects found"
-                  }
-                />
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setSubjectDropdownOpen((o) => !o)}
+                    className="w-full px-4 py-3 rounded-2xl bg-background border border-border text-foreground text-sm flex items-center justify-between gap-2 focus:outline-none focus:border-secondary transition-all cursor-pointer text-left"
+                  >
+                    <span className="truncate">
+                      {(() => {
+                        if (loadingSubjects) return "Loading subjects...";
+                        const active = subjectsList.find((s) => s.code === subjectCode);
+                        if (!active) return "No synced subjects found";
+                        const units = active.units || [];
+                        if (units.length === 0) {
+                          return active.board
+                            ? `${active.code} · ${active.name} (${active.board})`
+                            : `${active.code} · ${active.name}`;
+                        }
+                        if (selectedUnits.length === 0) {
+                          const labels = units.map((u) => u.short_label).join(", ");
+                          return `${active.code} · ${active.name} — All Units (${labels})`;
+                        }
+                        const chosenLabels = units
+                          .filter((u) => selectedUnits.includes(u.unit_code))
+                          .map((u) => u.short_label)
+                          .join(" + ");
+                        return `${active.code} · ${active.name} — ${chosenLabels}`;
+                      })()}
+                    </span>
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className={`w-4 h-4 text-muted shrink-0 transition-transform ${
+                        subjectDropdownOpen ? "rotate-180" : ""
+                      }`}
+                    >
+                      <path d="m6 9 6 6 6-6" />
+                    </svg>
+                  </button>
+
+                  {subjectDropdownOpen && (
+                    <div className="absolute left-0 right-0 mt-2 z-50 rounded-2xl bg-surface border border-border shadow-2xl p-1.5 max-h-64 overflow-y-auto space-y-1">
+                      {subjectsList.length === 0 ? (
+                        <div className="px-3 py-2 text-xs text-muted">
+                          No synced subjects found
+                        </div>
+                      ) : (
+                        subjectsList.map((sub) => {
+                          const units = sub.units || [];
+                          const isParentAllSelected =
+                            subjectCode === sub.code && selectedUnits.length === 0;
+
+                          return (
+                            <div key={sub.code} className="space-y-0.5">
+                              {/* Parent Subject Row (selects all child units) */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSubjectCode(sub.code);
+                                  setSelectedUnits([]);
+                                  setSubjectDropdownOpen(false);
+                                }}
+                                className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                  isParentAllSelected
+                                    ? "bg-secondary text-white"
+                                    : "hover:bg-background text-foreground"
+                                }`}
+                              >
+                                <span className="truncate">
+                                  {sub.code} · {sub.name}
+                                  {sub.board ? ` (${sub.board})` : ""}
+                                </span>
+                                <span className="flex items-center gap-1.5 shrink-0">
+                                  {units.length > 0 && (
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        isParentAllSelected
+                                          ? "bg-white/20 text-white"
+                                          : "bg-primary/10 text-primary"
+                                      }`}
+                                    >
+                                      All Units
+                                    </span>
+                                  )}
+                                  {isParentAllSelected && (
+                                    <svg
+                                      viewBox="0 0 24 24"
+                                      fill="none"
+                                      stroke="currentColor"
+                                      strokeWidth="2.5"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                      className="w-3.5 h-3.5"
+                                    >
+                                      <path d="M20 6 9 17l-5-5" />
+                                    </svg>
+                                  )}
+                                </span>
+                              </button>
+
+                              {/* Nested Child Units */}
+                              {units.map((u) => {
+                                const isUnitSelected =
+                                  subjectCode === sub.code &&
+                                  selectedUnits.length === 1 &&
+                                  selectedUnits[0] === u.unit_code;
+                                return (
+                                  <button
+                                    key={u.unit_code}
+                                    type="button"
+                                    onClick={() => {
+                                      setSubjectCode(sub.code);
+                                      setSelectedUnits([u.unit_code]);
+                                      setSubjectDropdownOpen(false);
+                                    }}
+                                    className={`w-full pl-7 pr-3 py-1.5 rounded-xl text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                      isUnitSelected
+                                        ? "bg-primary text-white font-bold"
+                                        : "hover:bg-background text-foreground/85"
+                                    }`}
+                                  >
+                                    <span className="flex items-center gap-2 truncate">
+                                      <span className="opacity-50 font-mono">↳</span>
+                                      <span className="font-bold">{u.short_label}</span>
+                                      <span className="truncate opacity-80">
+                                        · {u.name} ({u.unit_code})
+                                      </span>
+                                    </span>
+                                    {isUnitSelected && (
+                                      <svg
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="2.5"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        className="w-3.5 h-3.5 shrink-0"
+                                      >
+                                        <path d="M20 6 9 17l-5-5" />
+                                      </svg>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
+
+              {/* Unit Selection (All Units, single unit, or multiple units) */}
+              {(() => {
+                const activeSub = subjectsList.find((s) => s.code === subjectCode);
+                const units = activeSub?.units || [];
+                if (units.length === 0) return null;
+                const allSelected = selectedUnits.length === 0;
+                const toggleUnit = (code: string) => {
+                  setSelectedUnits((prev) =>
+                    prev.includes(code)
+                      ? prev.filter((u) => u !== code)
+                      : [...prev, code]
+                  );
+                };
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="block text-xs font-bold text-foreground">
+                        Units Included
+                      </label>
+                      <span className="text-[11px] text-muted">
+                        {allSelected
+                          ? "All units under this subject"
+                          : `${selectedUnits.length} unit${selectedUnits.length === 1 ? "" : "s"} selected`}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedUnits([])}
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                          allSelected
+                            ? "bg-secondary text-white border-secondary"
+                            : "bg-background text-muted border-border hover:text-foreground"
+                        }`}
+                      >
+                        All Units
+                      </button>
+                      {units.map((u) => {
+                        const isSelected = selectedUnits.includes(u.unit_code);
+                        return (
+                          <button
+                            key={u.unit_code}
+                            type="button"
+                            onClick={() => toggleUnit(u.unit_code)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                              isSelected
+                                ? "bg-primary text-white border-primary"
+                                : "bg-background text-foreground border-border hover:border-primary/50"
+                            }`}
+                          >
+                            <span>{u.short_label}</span>
+                            <span className="opacity-75 font-normal">· {u.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Session and Year - Separated */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

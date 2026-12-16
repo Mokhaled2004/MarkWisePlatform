@@ -205,7 +205,7 @@ export async function POST(request: Request) {
     validTeacherName = userCheck[0].full_name || "teacher";
 
     const body = await request.json();
-    const { name, session_term, subject_code } = body;
+    const { name, session_term, subject_code, unit_codes } = body;
 
     if (!name || !session_term) {
       return NextResponse.json(
@@ -214,9 +214,19 @@ export async function POST(request: Request) {
       );
     }
 
-    // Generate memorable join code (e.g. JUN26-0580-4F2A)
+    const normalizedUnits: string[] = Array.isArray(unit_codes)
+      ? Array.from(
+          new Set(
+            unit_codes
+              .map((u) => String(u || "").trim().toUpperCase())
+              .filter(Boolean)
+          )
+        )
+      : [];
+
+    // Generate memorable join code (e.g. JUN26-YMA0-4F2A)
     const cleanSession = session_term.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 5) || "SES26";
-    const cleanSubject = (subject_code || "0580").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 4);
+    const cleanSubject = (subject_code || "YMA01").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 4);
     const randomHex = crypto.randomBytes(2).toString("hex").toUpperCase();
     const classCode = `${cleanSession}-${cleanSubject}-${randomHex}`;
 
@@ -230,7 +240,8 @@ export async function POST(request: Request) {
           teacher_id: validTeacherId,
           name: name.trim(),
           session_term: session_term.trim(),
-          subject_code: subject_code?.trim() || "0580 Extended",
+          subject_code: subject_code?.trim() || "YMA01",
+          unit_codes: normalizedUnits,
           class_code: classCode,
           is_active: true,
           created_at: new Date(),

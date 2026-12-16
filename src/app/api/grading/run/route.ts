@@ -189,8 +189,9 @@ async function gradeSingleSubmission(params: {
           break;
         }
         if (job.status === "failed") {
+          console.error(`Python grading job ${enq.job_id} failed:`, job.error);
           throw new Error(
-            job.error || "Grading could not be completed right now. Please try again in a moment."
+            "Grading could not be completed right now. Please try again in a moment."
           );
         }
       }
@@ -358,6 +359,7 @@ export async function POST(request: Request) {
     const assignmentId: string | undefined = body.assignment_id;
     const paperTitleHint: string | undefined = body.paper_title;
     const wantsStream = Boolean(body.stream);
+    const isBatch = Boolean(body.is_batch);
 
     if (!submissionId && !assignmentId && (!submissionIds || submissionIds.length === 0)) {
       return NextResponse.json(
@@ -527,6 +529,89 @@ export async function POST(request: Request) {
         console.warn("Could not write cohort report JSON:", fsErr);
       }
     };
+
+    if (!wantsStream && isBatch) {
+      const queued: Array<{ submission_id: string; job_id: string }> = [];
+      for (const row of targets) {
+        if (row.asg.type !== "pastpaper") {
+          return NextResponse.json(
+            {
+              error:
+                "Overnight batch grading is currently only supported for Past Paper assignments. Use Grade Now instead.",
+            },
+            { status: 400 }
+          );
+        }
+        if (!row.asg.paper_id) {
+          return NextResponse.json(
+            { error: "Please map a saved past paper to this assignment first." },
+            { status: 400 }
+          );
+        }
+        if (!row.sub.file_path) {
+          return NextResponse.json(
+            { error: `No uploaded file attached for ${row.sub.student_name}.` },
+            { status: 400 }
+          );
+        }
+        const fileBuf = await readSubmissionFile(row.sub.file_path);
+        const fname = path.basename(row.sub.file_path) || "submission.pdf";
+        const mime = getMimeType(fname);
+        const pyForm = new FormData();
+        pyForm.append("file", new Blob([new Uint8Array(fileBuf)], { type: mime }), fname);
+        pyForm.append("student_name", row.sub.student_name);
+        pyForm.append("candidate_number", row.sub.candidate_number || "0000");
+        pyForm.append("paper_code", row.asg.subject_code || "WST01");
+        if (row.asg.paper_id) pyForm.append("paper_id", row.asg.paper_id);
+        pyForm.append("paper_title", paperTitleHint || row.asg.title);
+        pyForm.append("persist", "false");
+        pyForm.append("is_batch", "true");
+
+        if (row.asg.paper_id) {
+          const paperBoundaries = await fetchPaperGradeBoundaries(row.asg.paper_id);
+          if (paperBoundaries) {
+            pyForm.append("grade_boundaries", JSON.stringify(paperBoundaries));
+          }
+        }
+
+        const enqRes = await fetch(
+          `${PYTHON_BACKEND_URL}/api/corrections/grade-submission/enqueue`,
+          { method: "POST", body: pyForm }
+        );
+        if (!enqRes.ok) {
+          const errTxt = await enqRes.text().catch(() => "");
+          return NextResponse.json(
+            { error: errTxt || "Failed to submit batch grading." },
+            { status: 502 }
+          );
+        }
+        const enqData = (await enqRes.json()) as { job_id?: string };
+        if (enqData?.job_id) {
+          queued.push({ submission_id: row.sub.id, job_id: enqData.job_id });
+          await withDbRetry(() =>
+            db
+              .update(studentSubmissions)
+              .set({
+                submission_status: "BATCH_PENDING",
+                report_data: {
+                  batch_job_id: enqData.job_id,
+                  is_batch: true,
+                  estimated_eta: "Within 24 hours",
+                },
+              })
+              .where(eq(studentSubmissions.id, row.sub.id))
+          );
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        is_batch: true,
+        queued_count: queued.length,
+        queued,
+        message: "Submitted for batch grading — your graded report will be ready within 24 hours.",
+      });
+    }
 
     if (wantsStream) {
       const encoder = new TextEncoder();

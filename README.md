@@ -1,36 +1,41 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MarkWise Platform (`MarkWisePlatform`)
 
-## Getting Started
+Full-featured AI grading, cohort management, and analytics platform for teachers, tutors, and schools.
 
-First, run the development server:
+## Implemented Features
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+### Cohort & Classroom Management
+- Multi-cohort workspaces (`cohorts`, `cohorts/join`, `schools`)
+- Student roster management with **CSV/batch student import** (`/api/students/batch`) & individual student analysis (`/api/students/analysis`)
+- **Attendance**, **Calendar**, **Announcements**, and **Recordings / Resources** management
+- **Leaderboard** (`/dashboard/leaderboard`) & **Usage / Plan** tracking (`/dashboard/usage`)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Assignments, Exams & Grading
+- **Assignments & Online Submission Links**: Shareable `/submit/[code]` upload links + teacher **offline script upload** (`/api/assignments/offline-upload`)
+- **Classified Worksheets** (`/dashboard/classified`) & **Exams / Past Papers** (`/dashboard/exams`) with Grade Boundaries & Question Papers
+- **AI Grading Pipeline** (`/dashboard/grading`, `/api/grading/queue`, `/api/grading/run`)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Reports, Mistake Bank & Parent Portal
+- **12-Column Bento Dashboard**: Signature L-shaped merged card, Score Progression, Top Weak Areas, Recent Submissions, and Paper Quota
+- **Reports**: Diagnostic PDFs, Marked Paper PDFs with B2 cache, Examiner Audit Appendix, and **Student Progress PDFs** (`/api/reports/student-progress-pdf`)
+- **Parent / Guardian Portal**: Shareable parent links (`/api/parents/links`, `/api/parents/overview`) & dedicated **Parent Report PDFs** (`/api/reports/[id]/parent-pdf`)
+- **Mistake Bank** (`/dashboard/mistakes`) with resolution tracking (`/api/mistakes/resolve`)
+- **Custom Stamper Studio** (`/dashboard/stamper`) for teacher-branded red-ink marks & stamps
+- **Syllabus Manager** (`/dashboard/syllabus`) with custom syllabus chapter support
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+---
 
-## Learn More
+## New Overpowered Features to Build Next
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. **Class Heatmap (Question × Student Matrix)**
+   - Instant color-coded grid (`Q1..Q7` vs. every student in the cohort) so teachers see in 2 seconds which question/sub-part the whole class failed and need reteaching.
+2. **Bulk Whole-Class PDF Splitter (Auto-Match Students)**
+   - Drop one 200-page scanned stack from a physical mock exam; AI reads the cover/name on page 1 of each script, splits it per student, and queues all 30 gradings in parallel.
+3. **Teacher Mark Override & Moderation Audit Trail**
+   - Let teachers adjust any AI-awarded mark or add a voice/text comment on a specific part before clicking **Release to Students & Parents**.
+4. **Auto-Generated Reteach Lesson / Class Practice Pack**
+   - One click from the Mistake Bank to compile a printable PDF worksheet of the top 5 questions the *entire cohort* lost the most marks on.
+5. **Cross-Cohort & Multi-Term Benchmarking**
+   - Compare *Cohort A vs. Cohort B* or *Jan Mock vs. May Mock* pass rates and grade distributions across a school.
+6. **Automated WhatsApp / Email Parent Digest**
+   - Scheduled summary sent to linked parents with attendance, latest graded paper score, and top weak chapter.

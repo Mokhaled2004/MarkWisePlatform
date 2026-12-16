@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useCohort } from "@/lib/context/CohortContext";
 import { useToast } from "@/lib/context/NotificationContext";
 import { useGrading } from "@/lib/context/GradingContext";
@@ -136,6 +136,62 @@ export default function GradingQueuePage() {
 
   // Quick Approve (reuses PATCH /api/reports bulk_approve)
   const [approvingId, setApprovingId] = useState<string | null>(null);
+  const [gradeMenu, setGradeMenu] = useState<{
+    id: string;
+    top?: number;
+    bottom?: number;
+    right: number;
+    mode: "row" | "batch";
+    item?: QueueItem;
+    group: AssignmentGroup;
+  } | null>(null);
+  const [submittingBatchId, setSubmittingBatchId] = useState<string | null>(null);
+  const [syncingBatchId, setSyncingBatchId] = useState<string | null>(null);
+  const [cancellingBatchId, setCancellingBatchId] = useState<string | null>(null);
+  const gradeMenuRef = useRef<HTMLDivElement | null>(null);
+
+  const openGradeMenu = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    opts: { id: string; mode: "row" | "batch"; item?: QueueItem; group: AssignmentGroup }
+  ) => {
+    if (gradeMenu?.id === opts.id) {
+      setGradeMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const estimatedHeight = 148;
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const openUpward = spaceBelow < estimatedHeight && spaceAbove >= spaceBelow;
+    const right = Math.max(16, window.innerWidth - rect.right);
+
+    setGradeMenu({
+      id: opts.id,
+      ...(openUpward
+        ? { bottom: window.innerHeight - rect.top + 8 }
+        : { top: Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - estimatedHeight - 12)) }),
+      right,
+      mode: opts.mode,
+      item: opts.item,
+      group: opts.group,
+    });
+  };
+
+  useEffect(() => {
+    if (!gradeMenu) return;
+    const onOutside = (e: MouseEvent) => {
+      if (gradeMenuRef.current && !gradeMenuRef.current.contains(e.target as Node)) {
+        setGradeMenu(null);
+      }
+    };
+    const onScroll = () => setGradeMenu(null);
+    document.addEventListener("mousedown", onOutside);
+    window.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+  }, [gradeMenu]);
   const [approvingGroupId, setApprovingGroupId] = useState<string | null>(null);
 
   const handleApproveSubmissions = async (ids: string[], mode: "single" | "group", key: string) => {
@@ -480,6 +536,109 @@ export default function GradingQueuePage() {
     });
   };
 
+  const handleBatchSubmit = async (opts: {
+    submissionId?: string;
+    assignmentId?: string;
+    paperTitle: string;
+    group: AssignmentGroup;
+  }) => {
+    if (opts.group.type === "pastpaper" && !opts.group.mappedPaperId) {
+      setGradeMenu(null);
+      toast.error("Map Past Paper First", "Select a saved past paper for this assignment above.");
+      return;
+    }
+    if (opts.group.type !== "pastpaper") {
+      setGradeMenu(null);
+      toast.error("Past Papers Only", "Overnight batch grading is only available for Past Paper assignments.");
+      return;
+    }
+    const key = opts.submissionId || `batch:${opts.assignmentId}`;
+    setSubmittingBatchId(key);
+    setGradeMenu(null);
+    try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("markwise_token") : null;
+      const res = await fetch("/api/grading/run", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          submission_id: opts.submissionId,
+          assignment_id: opts.assignmentId,
+          paper_title: opts.paperTitle,
+          is_batch: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error("Batch Submission Failed", data?.error || "Could not submit batch grading.");
+        return;
+      }
+      toast.success(
+        "Submitted for Batch Grading",
+        data?.message || "Your graded report will be ready within 24 hours."
+      );
+      await fetchQueue();
+    } catch {
+      toast.error("Batch Submission Failed", "Network error while submitting batch grading.");
+    } finally {
+      setSubmittingBatchId(null);
+    }
+  };
+
+  const handleCheckBatchStatus = async (submissionId: string) => {
+    setSyncingBatchId(submissionId);
+    try {
+      const res = await fetch("/api/grading/batch-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ submission_id: submissionId }),
+      });
+      const data = await res.json();
+      if (!res.ok || data?.status === "unavailable") {
+        toast.error("Status Check Failed", data?.error || "Could not check batch status right now.");
+      } else if (data?.status === "completed") {
+        toast.success("Batch Grading Complete", "Marked paper and score report are now ready.");
+        await fetchQueue();
+      } else if (data?.status === "failed") {
+        toast.error("Batch Grading Failed", data?.error || "Please re-submit or use Grade Now.");
+        await fetchQueue();
+      } else if (data?.status === "cancelled") {
+        toast.info("Batch Cancelled", "Paper returned to Pending status.");
+        await fetchQueue();
+      } else {
+        toast.info("Still In Overnight Queue", "Your graded report will be ready within 24 hours.");
+      }
+    } catch {
+      toast.error("Status Check Failed", "Could not check batch status right now.");
+    } finally {
+      setSyncingBatchId(null);
+    }
+  };
+
+  const handleCancelBatch = async (submissionId: string) => {
+    setCancellingBatchId(submissionId);
+    try {
+      const res = await fetch("/api/grading/batch-cancel", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ submission_id: submissionId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error("Cancel Failed", data?.error || "Could not cancel batch grading.");
+        return;
+      }
+      toast.info("Batch Cancelled", "Paper returned to Pending status.");
+      await fetchQueue();
+    } catch {
+      toast.error("Cancel Failed", "Network error while cancelling batch.");
+    } finally {
+      setCancellingBatchId(null);
+    }
+  };
+
   const pendingCount = queue.filter((i) => i.submission_status === "PENDING_GRADING").length;
   const gradedCount = queue.filter(
     (i) => i.submission_status === "AI_GRADED" || i.submission_status === "GRADED"
@@ -695,8 +854,8 @@ export default function GradingQueuePage() {
                           const unreviewedIds = group.items
                             .filter(
                               (it) =>
-                                it.submission_status !== "PENDING_GRADING" &&
-                                it.submission_status !== "REVIEWED"
+                                it.submission_status === "AI_GRADED" ||
+                                it.submission_status === "GRADED"
                             )
                             .map((it) => it.id);
                           if (unreviewedIds.length === 0) return null;
@@ -751,11 +910,22 @@ export default function GradingQueuePage() {
                     {pendingInGroup > 0 && (
                       <button
                         type="button"
-                        disabled={isBatchGrading || isSavingMap || (isPastPaper && !group.mappedPaperId)}
-                        onClick={() => handleGradeAllPending(group)}
+                        disabled={
+                          isBatchGrading ||
+                          isSavingMap ||
+                          submittingBatchId === `batch:${group.assignmentId}` ||
+                          (isPastPaper && !group.mappedPaperId)
+                        }
+                        onClick={(e) =>
+                          openGradeMenu(e, {
+                            id: `batch:${group.assignmentId}`,
+                            mode: "batch",
+                            group,
+                          })
+                        }
                         className="px-4 py-2 rounded-full bg-secondary hover:bg-[#1a1020] disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-2 shrink-0"
                       >
-                        {isBatchGrading ? (
+                        {isBatchGrading || submittingBatchId === `batch:${group.assignmentId}` ? (
                           <span className="flex items-center gap-1.5">
                             <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
                               <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
@@ -786,6 +956,7 @@ export default function GradingQueuePage() {
                     <tbody className="divide-y divide-border/50">
                       {group.items.map((item) => {
                         const isPending = item.submission_status === "PENDING_GRADING";
+                        const isBatchPending = item.submission_status === "BATCH_PENDING";
                         const isRowGrading = gradingRowId === item.id;
                         const effectiveScore =
                           item.teacher_score_override !== null &&
@@ -821,7 +992,11 @@ export default function GradingQueuePage() {
                             </td>
 
                             <td className="py-3 px-4">
-                              {isPending ? (
+                              {isBatchPending ? (
+                                <span className="text-sky-600 dark:text-sky-400 font-semibold text-[11px]">
+                                  Queued · Ready within 24h
+                                </span>
+                              ) : isPending ? (
                                 <span className="text-muted font-semibold">
                                   — / {item.total_marks_available}
                                 </span>
@@ -839,16 +1014,23 @@ export default function GradingQueuePage() {
 
                             <td className="py-3 px-4">
                               <span
-                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
                                   isPending
                                     ? "bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300"
+                                    : isBatchPending
+                                    ? "bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300"
                                     : item.submission_status === "REVIEWED"
                                     ? "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
                                     : "bg-primary/15 text-primary"
                                 }`}
                               >
+                                {isBatchPending && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
+                                )}
                                 {isPending
                                   ? "Pending"
+                                  : isBatchPending
+                                  ? "Batch · Within 24h"
                                   : item.submission_status === "REVIEWED"
                                   ? "Reviewed"
                                   : "AI Graded"}
@@ -865,7 +1047,17 @@ export default function GradingQueuePage() {
                                 >
                                   View PDF
                                 </button>
-                                {!isPending && (
+                                {isBatchPending && (
+                                  <button
+                                    type="button"
+                                    disabled={syncingBatchId === item.id}
+                                    onClick={() => handleCheckBatchStatus(item.id)}
+                                    className="px-3 py-1.5 rounded-full bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-sky-700 dark:text-sky-300 text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50"
+                                  >
+                                    {syncingBatchId === item.id ? "Checking..." : "Check Status"}
+                                  </button>
+                                )}
+                                {!isPending && !isBatchPending && (
                                 <>
                                   <button
                                     type="button"
@@ -967,28 +1159,46 @@ export default function GradingQueuePage() {
                                 </>
                                 )}
 
-                                <button
-                                  type="button"
-                                  disabled={isRowGrading || isBatchGrading}
-                                  onClick={() => handleGradeRow(item, group)}
-                                  className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
-                                    isPending
-                                      ? "bg-secondary hover:bg-[#1a1020] text-white shadow-xs"
-                                      : "bg-primary/10 hover:bg-primary/20 text-primary"
-                                  }`}
-                                >
-                                  {isRowGrading ? (
-                                    <span className="flex items-center gap-1.5">
-                                      <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
-                                        <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
-                                        <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                                      </svg>
-                                      Grading...
-                                    </span>
-                                  ) : (
-                                    <span>{isPending ? "Grade" : "Re-grade"}</span>
-                                  )}
-                                </button>
+                                {isBatchPending ? (
+                                  <button
+                                    type="button"
+                                    disabled={cancellingBatchId === item.id}
+                                    onClick={() => handleCancelBatch(item.id)}
+                                    className="px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-[11px] font-bold shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                                  >
+                                    {cancellingBatchId === item.id ? "Cancelling..." : "Cancel Batch"}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={isRowGrading || isBatchGrading || submittingBatchId === item.id}
+                                    onClick={(e) =>
+                                      openGradeMenu(e, {
+                                        id: item.id,
+                                        mode: "row",
+                                        item,
+                                        group,
+                                      })
+                                    }
+                                    className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                                      isPending
+                                        ? "bg-secondary hover:bg-[#1a1020] text-white shadow-xs"
+                                        : "bg-primary/10 hover:bg-primary/20 text-primary"
+                                    }`}
+                                  >
+                                    {isRowGrading || submittingBatchId === item.id ? (
+                                      <span className="flex items-center gap-1.5">
+                                        <svg className="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none">
+                                          <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.25" strokeWidth="2.5" />
+                                          <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                                        </svg>
+                                        {submittingBatchId === item.id ? "Queueing..." : "Grading..."}
+                                      </span>
+                                    ) : (
+                                      <span>{isPending ? "Grade" : "Re-grade"}</span>
+                                    )}
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -1131,6 +1341,80 @@ export default function GradingQueuePage() {
                   Open Report &amp; Override
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Fixed Grade Now vs Batch Grade Popover (never clipped by table overflow or viewport bottom) */}
+      {gradeMenu && (
+        <div
+          ref={gradeMenuRef}
+          style={{
+            ...(gradeMenu.bottom !== undefined
+              ? { bottom: gradeMenu.bottom }
+              : { top: gradeMenu.top }),
+            right: gradeMenu.right,
+          }}
+          className="fixed z-[80] w-64 rounded-2xl border border-border bg-surface shadow-2xl p-1.5 space-y-1 text-left animate-in fade-in zoom-in-95 duration-150"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              const m = gradeMenu;
+              setGradeMenu(null);
+              if (m.mode === "row" && m.item) {
+                handleGradeRow(m.item, m.group);
+              } else {
+                handleGradeAllPending(m.group);
+              }
+            }}
+            className="w-full px-3 py-2 rounded-xl hover:bg-muted-light text-left transition-colors cursor-pointer"
+          >
+            <p className="text-xs font-extrabold text-foreground">
+              {gradeMenu.mode === "batch" ? "Grade All Now" : "Grade Now"}
+            </p>
+            <p className="text-[10px] text-muted">Instant AI grading (~1–2 min)</p>
+          </button>
+
+          <div className="relative group/batch">
+            <button
+              type="button"
+              disabled={gradeMenu.group.type !== "pastpaper"}
+              onClick={() =>
+                handleBatchSubmit({
+                  submissionId: gradeMenu.mode === "row" ? gradeMenu.item?.id : undefined,
+                  assignmentId:
+                    gradeMenu.mode === "batch" ? gradeMenu.group.assignmentId : undefined,
+                  paperTitle:
+                    savedPapers.find((p) => p.id === gradeMenu.group.mappedPaperId)
+                      ?.paper_title || gradeMenu.group.title,
+                  group: gradeMenu.group,
+                })
+              }
+              className="w-full px-3 py-2 rounded-xl hover:bg-primary/10 disabled:opacity-50 disabled:cursor-not-allowed text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-primary">
+                  {gradeMenu.mode === "batch" ? "Batch Grade All" : "Batch Grade"}
+                </p>
+                <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-primary/15 text-primary">
+                  {gradeMenu.group.type === "pastpaper" ? "Lower cost" : "Past Papers only"}
+                </span>
+              </div>
+              <p className="text-[10px] text-muted">
+                {gradeMenu.group.type === "pastpaper"
+                  ? "Ready within 24 hours"
+                  : "Use Grade Now for this task type"}
+              </p>
+            </button>
+
+            {/* Hover explanation tooltip */}
+            <div className="pointer-events-none opacity-0 group-hover/batch:opacity-100 transition-opacity duration-150 absolute right-full top-1/2 -translate-y-1/2 mr-2 w-56 rounded-xl border border-border bg-secondary text-white p-2.5 shadow-xl text-[10px] leading-relaxed">
+              <p className="font-extrabold text-primary mb-0.5">Economy Overnight Queue</p>
+              <p className="text-white/85">
+                Same full AI marking quality at a lower credit/processing cost. Results are delivered automatically within 24 hours.
+              </p>
             </div>
           </div>
         </div>

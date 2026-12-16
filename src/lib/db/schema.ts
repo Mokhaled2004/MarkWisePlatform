@@ -33,8 +33,24 @@ export const teacherCohorts = pgTable("teacher_cohorts", {
   name: varchar("name", { length: 150 }).notNull(),
   session_term: varchar("session_term", { length: 100 }).notNull(),
   subject_code: varchar("subject_code", { length: 100 }).default("WST01").notNull(),
+  unit_codes: json("unit_codes").$type<string[]>().default([]).notNull(),
   class_code: varchar("class_code", { length: 50 }).notNull().unique(),
   is_active: boolean("is_active").default(true).notNull(),
+  created_at: timestamp("created_at").defaultNow().notNull(),
+});
+
+/**
+ * Curriculum Units (e.g. WST01 S1, WMA13 P3 under YMA01 IAL Mathematics; P2/P4/P6 under Chemistry)
+ */
+export const curriculumUnits = pgTable("curriculum_units", {
+  id: varchar("id", { length: 100 }).primaryKey(),
+  subject_code: varchar("subject_code", { length: 100 }).notNull(),
+  unit_code: varchar("unit_code", { length: 100 }).notNull(),
+  short_label: varchar("short_label", { length: 50 }).notNull(),
+  name: varchar("name", { length: 200 }).notNull(),
+  total_marks: integer("total_marks").default(75).notNull(),
+  duration_minutes: integer("duration_minutes").default(90).notNull(),
+  sort_order: integer("sort_order").default(0).notNull(),
   created_at: timestamp("created_at").defaultNow().notNull(),
 });
 

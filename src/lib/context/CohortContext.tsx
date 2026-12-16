@@ -8,6 +8,7 @@ export interface CohortItem {
   name: string;
   session_term: string;
   subject_code: string;
+  unit_codes?: string[];
   class_code: string;
   is_active: boolean;
   students_count: number;
@@ -21,7 +22,12 @@ interface CohortContextType {
   activeCohort: CohortItem | null;
   activeCohortId: string | null;
   setActiveCohortId: (id: string | null) => void;
-  createCohort: (data: { name: string; session_term: string; subject_code?: string }) => Promise<CohortItem>;
+  createCohort: (data: {
+    name: string;
+    session_term: string;
+    subject_code?: string;
+    unit_codes?: string[];
+  }) => Promise<CohortItem>;
   joinCohort: (classCode: string) => Promise<{ cohort: CohortItem; already_joined: boolean }>;
   isLoading: boolean;
   refreshCohorts: () => Promise<void>;
@@ -116,6 +122,7 @@ export function CohortProvider({ children }: { children: React.ReactNode }) {
             name: c.name,
             session_term: c.session_term,
             subject_code: c.subject_code,
+            unit_codes: Array.isArray(c.unit_codes) ? c.unit_codes : [],
             class_code: c.class_code,
             is_active: c.is_active,
             students_count: c.students_count || 0,
@@ -160,7 +167,12 @@ export function CohortProvider({ children }: { children: React.ReactNode }) {
     refreshCohorts();
   }, [refreshCohorts]);
 
-  const createCohort = async (data: { name: string; session_term: string; subject_code?: string }): Promise<CohortItem> => {
+  const createCohort = async (data: {
+    name: string;
+    session_term: string;
+    subject_code?: string;
+    unit_codes?: string[];
+  }): Promise<CohortItem> => {
     setIsLoading(true);
     try {
       const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
@@ -184,6 +196,7 @@ export function CohortProvider({ children }: { children: React.ReactNode }) {
         name: result.cohort.name,
         session_term: result.cohort.session_term,
         subject_code: result.cohort.subject_code,
+        unit_codes: Array.isArray(result.cohort.unit_codes) ? result.cohort.unit_codes : [],
         class_code: result.cohort.class_code,
         is_active: true,
         students_count: 0,
@@ -224,6 +237,7 @@ export function CohortProvider({ children }: { children: React.ReactNode }) {
         name: result.cohort.name,
         session_term: result.cohort.session_term,
         subject_code: result.cohort.subject_code,
+        unit_codes: Array.isArray(result.cohort.unit_codes) ? result.cohort.unit_codes : [],
         class_code: result.cohort.class_code,
         is_active: result.cohort.is_active ?? true,
         students_count: result.cohort.students_count || 1,

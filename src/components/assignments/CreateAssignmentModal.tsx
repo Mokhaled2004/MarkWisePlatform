@@ -131,13 +131,20 @@ export function CreateAssignmentModal({
     );
   };
 
-  // Load saved past papers for the selected cohort's subject when Past Paper subtype is active
+  // Load saved past papers for the selected cohort's subject (and selected unit_codes, if any)
+  const cohortUnitKey = Array.isArray(currentCohort?.unit_codes)
+    ? currentCohort.unit_codes.join(",")
+    : "";
+
   useEffect(() => {
     if (!isOpen || isExam || subType !== "pastpaper") return;
     const subjectCode = currentCohort?.subject_code || "";
+    const unitQuery = cohortUnitKey
+      ? `&unit_codes=${encodeURIComponent(cohortUnitKey)}`
+      : "";
     let cancelled = false;
     setLoadingPapers(true);
-    fetch(`/api/grading/papers?subject_code=${encodeURIComponent(subjectCode)}`)
+    fetch(`/api/grading/papers?subject_code=${encodeURIComponent(subjectCode)}${unitQuery}`)
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
@@ -156,7 +163,7 @@ export function CreateAssignmentModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, isExam, subType, currentCohort?.subject_code]);
+  }, [isOpen, isExam, subType, currentCohort?.subject_code, cohortUnitKey]);
 
   const normalizeSessionBucket = (s?: string) => {
     const low = String(s || "").toLowerCase();
@@ -472,7 +479,8 @@ export function CreateAssignmentModal({
                   <label className="block text-xs font-bold text-foreground mb-1.5">
                     Select Past Paper{" "}
                     <span className="text-muted font-normal">
-                      (Matched to {currentCohort?.subject_code || "cohort subject"})
+                      (Matched to {currentCohort?.subject_code || "cohort subject"}
+                      {cohortUnitKey ? ` · ${cohortUnitKey.split(",").join(", ")}` : ""})
                     </span>
                   </label>
                   {loadingPapers ? (
