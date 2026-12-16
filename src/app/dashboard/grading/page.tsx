@@ -1399,7 +1399,7 @@ export default function GradingQueuePage() {
                   {gradeMenu.mode === "batch" ? "Batch Grade All" : "Batch Grade"}
                 </p>
                 <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-primary/15 text-primary">
-                  {gradeMenu.group.type === "pastpaper" ? "Lower cost" : "Past Papers only"}
+                  {gradeMenu.group.type === "pastpaper" ? "Overnight" : "Past Papers only"}
                 </span>
               </div>
               <p className="text-[10px] text-muted">
@@ -1411,9 +1411,9 @@ export default function GradingQueuePage() {
 
             {/* Hover explanation tooltip */}
             <div className="pointer-events-none opacity-0 group-hover/batch:opacity-100 transition-opacity duration-150 absolute right-full top-1/2 -translate-y-1/2 mr-2 w-56 rounded-xl border border-border bg-secondary text-white p-2.5 shadow-xl text-[10px] leading-relaxed">
-              <p className="font-extrabold text-primary mb-0.5">Economy Overnight Queue</p>
+              <p className="font-extrabold text-primary mb-0.5">Overnight Background Queue</p>
               <p className="text-white/85">
-                Same full AI marking quality at a lower credit/processing cost. Results are delivered automatically within 24 hours.
+                Same full AI marking quality without waiting. Submit and move on — your graded report will be ready automatically within 24 hours.
               </p>
             </div>
           </div>
