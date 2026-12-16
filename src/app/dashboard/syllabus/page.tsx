@@ -50,7 +50,11 @@ export default function SyllabusPage() {
     try {
       setIsLoading(true);
       setError(null);
-      const res = await fetch(`/api/syllabus?subject_code=${encodeURIComponent(subjectCode)}`);
+      const unitQuery =
+        Array.isArray(activeCohort?.unit_codes) && activeCohort.unit_codes.length > 0
+          ? `&unit_codes=${encodeURIComponent(activeCohort.unit_codes.join(","))}`
+          : "";
+      const res = await fetch(`/api/syllabus?subject_code=${encodeURIComponent(subjectCode)}${unitQuery}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load syllabus");
 

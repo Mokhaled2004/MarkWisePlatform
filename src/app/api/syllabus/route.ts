@@ -11,16 +11,35 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const subjectParam = (searchParams.get("subject_code") || "").trim().toUpperCase();
+    const unitCodesParam = (searchParams.get("unit_codes") || "").trim();
     if (!subjectParam) {
       return NextResponse.json({ error: "subject_code is required." }, { status: 400 });
     }
 
     const sql = neon(dbUrl);
 
+    let targetCodes: string[] = unitCodesParam
+      .split(",")
+      .map((u) => u.trim().toUpperCase())
+      .filter(Boolean);
+
+    if (targetCodes.length === 0) {
+      const unitRows = (await sql
+        .query(
+          "SELECT unit_code FROM curriculum_units WHERE UPPER(subject_code) = $1 ORDER BY sort_order ASC",
+          [subjectParam]
+        )
+        .catch(() => [])) as Array<{ unit_code?: string }>;
+      const fromUnits = unitRows
+        .map((r) => String(r.unit_code || "").trim().toUpperCase())
+        .filter(Boolean);
+      targetCodes = Array.from(new Set([subjectParam, ...fromUnits]));
+    }
+
     const [dbRows, subjectRows, paperRows] = await Promise.all([
       sql.query(
-        "SELECT id, subject_code, chapter_number, chapter_title, topics, order_index FROM syllabus_chapters WHERE UPPER(subject_code) = $1 ORDER BY order_index ASC",
-        [subjectParam]
+        "SELECT id, subject_code, chapter_number, chapter_title, topics, order_index FROM syllabus_chapters WHERE UPPER(subject_code) = ANY($1) ORDER BY subject_code ASC, order_index ASC",
+        [targetCodes]
       ) as unknown as Promise<
         Array<{
           id: string;
