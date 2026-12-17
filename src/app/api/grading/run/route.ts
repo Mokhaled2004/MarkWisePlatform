@@ -324,6 +324,22 @@ async function gradeSingleSubmission(params: {
     onStep?.(3);
     classifiedReport = (await pyRes.json()) as Record<string, any>;
   }
+
+  if (
+    classifiedReport.status === "not_found" ||
+    (Number(classifiedReport.matched_count || 0) === 0 &&
+      Number(classifiedReport.total_marks_available || 0) === 0)
+  ) {
+    const firstMsg =
+      Array.isArray(classifiedReport.questions) && classifiedReport.questions[0]?.message
+        ? String(classifiedReport.questions[0].message)
+        : String(
+            classifiedReport.message ||
+              "No matching question was found in the ingested past paper bank."
+          );
+    throw new Error(firstMsg);
+  }
+
   const awarded = Number(classifiedReport.total_marks_awarded || 0);
   const available = Number(classifiedReport.total_marks_available || 0);
   const pctNum = available > 0 ? Math.round((awarded / available) * 100) : 0;
