@@ -30,9 +30,30 @@ export async function GET(request: Request) {
       return NextResponse.json({ papers: [], connected: false, error: "DATABASE_URL is not configured." }, { status: 500 });
     }
     const sql = neon(dbUrl);
-    const rows = await sql.query(
-      "SELECT id, board, qualification, subject_code, unit_code, subject_title, paper_number, session, variant, year, total_marks, duration_minutes, status, grade_boundaries FROM exam_papers WHERE UPPER(COALESCE(status, '')) = 'PUBLISHED' ORDER BY year DESC, session DESC"
-    );
+    const rows = await sql.query(`
+      SELECT
+        ep.id,
+        ep.board,
+        ep.qualification,
+        ep.subject_code,
+        ep.unit_code,
+        cu.short_label AS unit_label,
+        ep.subject_title,
+        ep.paper_number,
+        ep.session,
+        ep.variant,
+        ep.year,
+        ep.total_marks,
+        ep.duration_minutes,
+        ep.status,
+        ep.grade_boundaries
+      FROM exam_papers ep
+      LEFT JOIN curriculum_units cu
+        ON UPPER(cu.unit_code) = UPPER(COALESCE(ep.unit_code, ep.subject_code))
+       AND UPPER(cu.subject_code) = UPPER(ep.subject_code)
+      WHERE UPPER(COALESCE(ep.status, '')) = 'PUBLISHED'
+      ORDER BY ep.year DESC, ep.session DESC
+    `);
     const papers = rows.filter(
       (p: any) =>
         (matchesSubject(p.subject_code) || matchesSubject(p.unit_code)) &&

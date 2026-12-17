@@ -193,24 +193,26 @@ export function CreateAssignmentModal({
 
   const savedPaperOptions: DropdownOption[] = filteredSavedPapers.map((p: any) => {
     const code = p.unit_code || p.subject_code;
+    const unitOrPaper = p.unit_label || `Paper ${p.paper_number || 1}`;
     const varStr = p.variant ? ` · Variant ${p.variant}` : "";
     return {
       value: p.id,
       label:
         p.paper_title ||
-        `${code} ${p.session} ${p.year} (Paper ${p.paper_number || 1}${varStr}) — ${p.total_marks} pts`,
+        `${code} ${p.session} ${p.year} (${unitOrPaper}${varStr}) — ${p.total_marks} pts`,
     };
   });
 
   const selectedPaperOption = savedPapers
     .map((p: any) => {
       const code = p.unit_code || p.subject_code;
+      const unitOrPaper = p.unit_label || `Paper ${p.paper_number || 1}`;
       const varStr = p.variant ? ` · Variant ${p.variant}` : "";
       return {
         value: p.id,
         label:
           p.paper_title ||
-          `${code} ${p.session} ${p.year} (Paper ${p.paper_number || 1}${varStr}) — ${p.total_marks} pts`,
+          `${code} ${p.session} ${p.year} (${unitOrPaper}${varStr}) — ${p.total_marks} pts`,
       };
     })
     .find((o) => o.value === selectedPaperId);

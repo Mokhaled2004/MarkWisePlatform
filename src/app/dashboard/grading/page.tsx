@@ -459,12 +459,13 @@ export default function GradingQueuePage() {
     () =>
       savedPapers.map((p: any) => {
         const code = p.unit_code || p.subject_code;
+        const unitOrPaper = p.unit_label || `Paper ${p.paper_number || 1}`;
         const varStr = p.variant ? ` · Variant ${p.variant}` : "";
         return {
           value: p.id,
           label:
             p.paper_title ||
-            `${code} ${p.session} ${p.year} (Paper ${p.paper_number || 1}${varStr})`,
+            `${code} ${p.session} ${p.year} (${unitOrPaper}${varStr})`,
         };
       }),
     [savedPapers]
