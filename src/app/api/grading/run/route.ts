@@ -123,6 +123,7 @@ interface CachedQuestionEntry {
   question_number: number;
   chapter_title?: string;
   total_marks?: number;
+  cached_at?: number;
 }
 
 async function gradeSingleSubmission(params: {
@@ -349,6 +350,7 @@ async function gradeSingleSubmission(params: {
   // Extract matched questions to cache on the assignment if not yet cached
   let newCache: CachedQuestionEntry[] | null = null;
   if ((!cachedMap || cachedMap.length === 0) && Array.isArray(classifiedReport.questions)) {
+    const nowTs = Date.now();
     const extracted = classifiedReport.questions
       .filter((q: any) => q.matched && q.paper_info)
       .map((q: any) => ({
@@ -360,6 +362,7 @@ async function gradeSingleSubmission(params: {
         question_number: q.paper_info.question_number,
         chapter_title: q.paper_info.chapter_title,
         total_marks: q.paper_info.total_marks,
+        cached_at: nowTs,
       }));
     if (extracted.length > 0) {
       newCache = extracted;
@@ -450,9 +453,17 @@ export async function POST(request: Request) {
     }
 
     const asg = targets[0].asg;
-    let activeCache = Array.isArray(asg.question_map)
+    const CACHE_TTL_MS = 4 * 60 * 60 * 1000; // Auto-expire classified question cache after 4 hours
+    const rawCache = Array.isArray(asg.question_map)
       ? (asg.question_map as CachedQuestionEntry[])
       : null;
+    const isCacheFresh = Boolean(
+      rawCache &&
+        rawCache.length > 0 &&
+        typeof rawCache[0]?.cached_at === "number" &&
+        Date.now() - rawCache[0].cached_at < CACHE_TTL_MS
+    );
+    let activeCache = isCacheFresh ? rawCache : null;
 
     const finalizeCreditsAndNotification = async (succeeded: number) => {
       if (succeeded <= 0) return;

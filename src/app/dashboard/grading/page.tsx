@@ -582,23 +582,6 @@ export default function GradingQueuePage() {
     }
   };
 
-  const handleClearQuestionCache = async (assignmentId: string) => {
-    setSavingMappingId(assignmentId);
-    try {
-      const res = await fetch(`/api/grading/assignment/${encodeURIComponent(assignmentId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clear_cache: true }),
-      });
-      if (!res.ok) throw new Error("Failed to clear question cache");
-      toast.info("Cache Cleared", "Next graded submission will re-detect question origins.");
-      await fetchQueue();
-    } catch (err: unknown) {
-      toast.error("Error", err instanceof Error ? err.message : "Could not clear cache.");
-    } finally {
-      setSavingMappingId(null);
-    }
-  };
 
   const handleGradeAllPending = async (group: AssignmentGroup) => {
     if (group.type === "pastpaper" && !group.mappedPaperId) {
@@ -1019,27 +1002,30 @@ export default function GradingQueuePage() {
                           );
                         })()}
                       </div>
-                    ) : group.questionMap && group.questionMap.length > 0 ? (
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <div className="px-3 py-1.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
-                          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                          <span>
-                            Cached {group.questionMap.length} Q{group.questionMap.length > 1 ? "s" : ""}:{" "}
-                            {group.questionMap
-                              .map((q) => `${q.session} Q${q.question_number}`)
-                              .join(", ")}
-                          </span>
-                        </div>
+                    ) : (() => {
+                      const unreviewedIds = group.items
+                        .filter(
+                          (it) =>
+                            it.submission_status === "AI_GRADED" ||
+                            it.submission_status === "GRADED"
+                        )
+                        .map((it) => it.id);
+                      if (unreviewedIds.length === 0) return null;
+                      const isGrpApproving = approvingGroupId === group.assignmentId;
+                      return (
                         <button
                           type="button"
-                          disabled={isSavingMap}
-                          onClick={() => handleClearQuestionCache(group.assignmentId)}
-                          className="px-2.5 py-1.5 rounded-xl border border-border text-[10px] font-bold text-muted hover:text-foreground cursor-pointer"
+                          disabled={isGrpApproving}
+                          onClick={() =>
+                            handleApproveSubmissions(unreviewedIds, "group", group.assignmentId)
+                          }
+                          className="h-10 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-all cursor-pointer shrink-0 inline-flex items-center gap-1.5 disabled:opacity-60"
+                          title={`Approve all ${unreviewedIds.length} AI-graded report(s) for this task`}
                         >
-                          Reset Cache
+                          {isGrpApproving ? "Approving..." : `Approve All (${unreviewedIds.length})`}
                         </button>
-                      </div>
-                    ) : null}
+                      );
+                    })()}
 
                     {pendingInGroup > 0 && (
                       <button
