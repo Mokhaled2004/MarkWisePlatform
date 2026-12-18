@@ -396,47 +396,21 @@ export function renderQuestionCardPng(
     blockH: number;
   }> = [];
 
-  const splitMarkExplanations = (
-    rawNote: string,
-    partBadges: Array<{ label: string; earned: boolean; w: number }>
-  ): Array<{ label: string; earned: boolean; text: string }> | null => {
-    if (!rawNote.trim()) return null;
-    const markerRe = /(?:^|\s)((?:dd?|d)?[MAB]\d+(?:\s*(?:ft|cao|cso|oe|isw|bod|indep|dep|\*))?)\s*[-–—:]\s*/gi;
-    const matches = Array.from(rawNote.matchAll(markerRe));
-    if (matches.length === 0) return null;
-
-    const out: Array<{ label: string; earned: boolean; text: string }> = [];
-    for (let i = 0; i < matches.length; i++) {
-      const mItem = matches[i];
-      const code = mItem[1].replace(/\s+/g, "");
-      const start = (mItem.index ?? 0) + mItem[0].length;
-      const end = i + 1 < matches.length ? (matches[i + 1].index ?? rawNote.length) : rawNote.length;
-      const body = rawNote.slice(start, end).trim();
-      const matchedBadge = partBadges[i];
-      const inferredEarned = !/0(?:\D|$)/.test(code);
-      out.push({
-        label: matchedBadge?.label || code,
-        earned: matchedBadge ? matchedBadge.earned : inferredEarned,
-        text: body,
-      });
-    }
-    return out.length > 0 ? out : null;
-  };
-
   let partsDetailTotalH = 0;
   if (hasPartDetails) {
     partsDetailTotalH += 10; // divider + top breathing room
     for (const p of q.parts) {
-      m.font = badgeFont;
-      const badges = (p.markPoints ?? []).map((mp) => ({
-        label: mp.badge,
-        earned: mp.awarded,
-        w: Math.max(badgeH + 4, m.measureText(mp.badge).width + 10),
-      }));
-      const noteText = buildPartBreakdownNote(p);
-      const parsedRows = splitMarkExplanations(noteText, badges);
+      const mps = p.markPoints ?? [];
+      const allBlank =
+        mps.length > 0 &&
+        mps.every(
+          (mp) =>
+            !mp.awarded &&
+            /no\s+handwritten\s+work|not\s+attempted/i.test(mp.reason)
+        );
+      const hasPerMarkReasons = mps.length > 0 && !allBlank && mps.some((mp) => Boolean(mp.reason?.trim()));
 
-      if (parsedRows) {
+      if (hasPerMarkReasons) {
         const markRows: Array<{
           badge: { label: string; earned: boolean; w: number };
           firstLine: string;
@@ -444,13 +418,15 @@ export function renderQuestionCardPng(
           rowH: number;
         }> = [];
         let rowsH = 0;
-        for (const entry of parsedRows) {
+        for (const mp of mps) {
           m.font = badgeFont;
-          const bw = Math.max(badgeH + 4, m.measureText(entry.label).width + 10);
-          const badgeObj = { label: entry.label, earned: entry.earned, w: bw };
+          const bw = Math.max(badgeH + 4, m.measureText(mp.badge).width + 10);
+          const badgeObj = { label: mp.badge, earned: mp.awarded, w: bw };
+          const cleanReason = stripLatexForCard(mp.reason || "").replace(/\.$/, "");
+          const text = cleanReason ? `${cleanReason}.` : "";
           m.font = detailTextFont;
           const availW = Math.max(60, width - pad * 2 - 10 - (bw + 7));
-          const wrapped = entry.text ? wrapLines(m, entry.text, availW) : [""];
+          const wrapped = text ? wrapLines(m, text, availW) : [""];
           const firstLine = wrapped[0] || "";
           const restLines = wrapped.slice(1);
           const firstLineH = Math.max(badgeH + 2, detailLineH);
@@ -463,6 +439,13 @@ export function renderQuestionCardPng(
         preparedPartBlocks.push({ part: p, badges: [], markRows, noteLines: [], blockH });
         partsDetailTotalH += blockH;
       } else {
+        m.font = badgeFont;
+        const badges = mps.map((mp) => ({
+          label: mp.badge,
+          earned: mp.awarded,
+          w: Math.max(badgeH + 4, m.measureText(mp.badge).width + 10),
+        }));
+        const noteText = buildPartBreakdownNote(p);
         m.font = detailTextFont;
         const noteLines = noteText ? wrapLines(m, noteText, width - pad * 2 - 10) : [];
         const headerRowH = Math.max(badgeH, detailFontSize * 1.35) + 4;
@@ -802,7 +785,7 @@ function buildMarkedPdfCacheKey(params: {
     .trim()
     .replace(/[^a-zA-Z0-9_-]/g, "");
   if (!subId) return null;
-  const sig = `v2|${params.marks}|${params.total}|${params.grade}|${params.teacherFeedback || ""}|${params.studentName || ""}|${params.assignmentTitle || ""}`;
+  const sig = `v3|${params.marks}|${params.total}|${params.grade}|${params.teacherFeedback || ""}|${params.studentName || ""}|${params.assignmentTitle || ""}`;
   let h = 2166136261;
   for (let i = 0; i < sig.length; i++) {
     h ^= sig.charCodeAt(i);
