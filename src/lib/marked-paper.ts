@@ -386,9 +386,42 @@ export function renderQuestionCardPng(
   const preparedPartBlocks: Array<{
     part: NormalizedPart;
     badges: Array<{ label: string; earned: boolean; w: number }>;
+    markRows: Array<{
+      badge: { label: string; earned: boolean; w: number };
+      firstLine: string;
+      restLines: string[];
+      rowH: number;
+    }>;
     noteLines: string[];
     blockH: number;
   }> = [];
+
+  const splitMarkExplanations = (
+    rawNote: string,
+    partBadges: Array<{ label: string; earned: boolean; w: number }>
+  ): Array<{ label: string; earned: boolean; text: string }> | null => {
+    if (!rawNote.trim()) return null;
+    const markerRe = /(?:^|\s)((?:dd?|d)?[MAB]\d+(?:\s*(?:ft|cao|cso|oe|isw|bod|indep|dep|\*))?)\s*[-–—:]\s*/gi;
+    const matches = Array.from(rawNote.matchAll(markerRe));
+    if (matches.length === 0) return null;
+
+    const out: Array<{ label: string; earned: boolean; text: string }> = [];
+    for (let i = 0; i < matches.length; i++) {
+      const mItem = matches[i];
+      const code = mItem[1].replace(/\s+/g, "");
+      const start = (mItem.index ?? 0) + mItem[0].length;
+      const end = i + 1 < matches.length ? (matches[i + 1].index ?? rawNote.length) : rawNote.length;
+      const body = rawNote.slice(start, end).trim();
+      const matchedBadge = partBadges[i];
+      const inferredEarned = !/0(?:\D|$)/.test(code);
+      out.push({
+        label: matchedBadge?.label || code,
+        earned: matchedBadge ? matchedBadge.earned : inferredEarned,
+        text: body,
+      });
+    }
+    return out.length > 0 ? out : null;
+  };
 
   let partsDetailTotalH = 0;
   if (hasPartDetails) {
@@ -401,12 +434,42 @@ export function renderQuestionCardPng(
         w: Math.max(badgeH + 4, m.measureText(mp.badge).width + 10),
       }));
       const noteText = buildPartBreakdownNote(p);
-      m.font = detailTextFont;
-      const noteLines = noteText ? wrapLines(m, noteText, width - pad * 2 - 10) : [];
-      const headerRowH = Math.max(badgeH, detailFontSize * 1.35) + 4;
-      const blockH = headerRowH + noteLines.length * detailLineH + 8;
-      preparedPartBlocks.push({ part: p, badges, noteLines, blockH });
-      partsDetailTotalH += blockH;
+      const parsedRows = splitMarkExplanations(noteText, badges);
+
+      if (parsedRows) {
+        const markRows: Array<{
+          badge: { label: string; earned: boolean; w: number };
+          firstLine: string;
+          restLines: string[];
+          rowH: number;
+        }> = [];
+        let rowsH = 0;
+        for (const entry of parsedRows) {
+          m.font = badgeFont;
+          const bw = Math.max(badgeH + 4, m.measureText(entry.label).width + 10);
+          const badgeObj = { label: entry.label, earned: entry.earned, w: bw };
+          m.font = detailTextFont;
+          const availW = Math.max(60, width - pad * 2 - 10 - (bw + 7));
+          const wrapped = entry.text ? wrapLines(m, entry.text, availW) : [""];
+          const firstLine = wrapped[0] || "";
+          const restLines = wrapped.slice(1);
+          const firstLineH = Math.max(badgeH + 2, detailLineH);
+          const rowH = firstLineH + restLines.length * detailLineH + 4;
+          markRows.push({ badge: badgeObj, firstLine, restLines, rowH });
+          rowsH += rowH;
+        }
+        const headerRowH = detailFontSize * 1.35 + 3;
+        const blockH = headerRowH + rowsH + 6;
+        preparedPartBlocks.push({ part: p, badges: [], markRows, noteLines: [], blockH });
+        partsDetailTotalH += blockH;
+      } else {
+        m.font = detailTextFont;
+        const noteLines = noteText ? wrapLines(m, noteText, width - pad * 2 - 10) : [];
+        const headerRowH = Math.max(badgeH, detailFontSize * 1.35) + 4;
+        const blockH = headerRowH + noteLines.length * detailLineH + 8;
+        preparedPartBlocks.push({ part: p, badges, markRows: [], noteLines, blockH });
+        partsDetailTotalH += blockH;
+      }
     }
   }
 
@@ -542,41 +605,82 @@ export function renderQuestionCardPng(
 
     for (const blk of preparedPartBlocks) {
       const partLbl = formatPartLabel(blk.part.label);
-      const headerRowH = Math.max(badgeH, detailFontSize * 1.35);
-      x.font = partLabelFont;
-      x.fillStyle = "#1d2433";
-      x.textBaseline = "middle";
-      x.fillText(partLbl, left, y + headerRowH / 2);
-
-      let bx = left + Math.max(38, x.measureText(partLbl).width + 10);
-      for (const b of blk.badges) {
-        if (bx + b.w > width - pad) break;
-        const by = y + (headerRowH - badgeH) / 2;
-        x.beginPath();
-        x.roundRect(bx, by, b.w, badgeH, badgeH / 2);
-        x.fillStyle = b.earned ? "#1FA34A" : "#D7191C";
-        x.fill();
-        x.strokeStyle = "#ffffff";
-        x.lineWidth = 1.1;
-        x.stroke();
-
-        x.font = badgeFont;
-        x.fillStyle = "#ffffff";
-        x.textAlign = "center";
+      if (blk.markRows.length > 0) {
+        const headerRowH = detailFontSize * 1.35;
+        x.font = partLabelFont;
+        x.fillStyle = "#1d2433";
         x.textBaseline = "middle";
-        x.fillText(b.label, bx + b.w / 2, by + badgeH / 2 + 0.4);
-        x.textAlign = "left";
-        bx += b.w + 3;
-      }
+        x.fillText(partLbl, left, y + headerRowH / 2);
+        y += headerRowH + 3;
 
-      y += headerRowH + 4;
-      x.font = detailTextFont;
-      x.fillStyle = "#2b303a";
-      x.textBaseline = "middle";
-      blk.noteLines.forEach((nl, i) => {
-        x.fillText(nl, left, y + detailLineH * i + detailLineH / 2);
-      });
-      y += blk.noteLines.length * detailLineH + 8;
+        for (const mr of blk.markRows) {
+          const firstLineH = Math.max(badgeH + 2, detailLineH);
+          const by = y + (firstLineH - badgeH) / 2;
+          x.beginPath();
+          x.roundRect(left, by, mr.badge.w, badgeH, badgeH / 2);
+          x.fillStyle = mr.badge.earned ? "#1FA34A" : "#D7191C";
+          x.fill();
+          x.strokeStyle = "#ffffff";
+          x.lineWidth = 1.1;
+          x.stroke();
+
+          x.font = badgeFont;
+          x.fillStyle = "#ffffff";
+          x.textAlign = "center";
+          x.textBaseline = "middle";
+          x.fillText(mr.badge.label, left + mr.badge.w / 2, by + badgeH / 2 + 0.4);
+          x.textAlign = "left";
+
+          const textX = left + mr.badge.w + 7;
+          x.font = detailTextFont;
+          x.fillStyle = "#2b303a";
+          x.textBaseline = "middle";
+          if (mr.firstLine) {
+            x.fillText(mr.firstLine, textX, y + firstLineH / 2);
+          }
+          mr.restLines.forEach((rl, i) => {
+            x.fillText(rl, textX, y + firstLineH + detailLineH * i + detailLineH / 2);
+          });
+          y += mr.rowH;
+        }
+        y += 6;
+      } else {
+        const headerRowH = Math.max(badgeH, detailFontSize * 1.35);
+        x.font = partLabelFont;
+        x.fillStyle = "#1d2433";
+        x.textBaseline = "middle";
+        x.fillText(partLbl, left, y + headerRowH / 2);
+
+        let bx = left + Math.max(38, x.measureText(partLbl).width + 10);
+        for (const b of blk.badges) {
+          if (bx + b.w > width - pad) break;
+          const by = y + (headerRowH - badgeH) / 2;
+          x.beginPath();
+          x.roundRect(bx, by, b.w, badgeH, badgeH / 2);
+          x.fillStyle = b.earned ? "#1FA34A" : "#D7191C";
+          x.fill();
+          x.strokeStyle = "#ffffff";
+          x.lineWidth = 1.1;
+          x.stroke();
+
+          x.font = badgeFont;
+          x.fillStyle = "#ffffff";
+          x.textAlign = "center";
+          x.textBaseline = "middle";
+          x.fillText(b.label, bx + b.w / 2, by + badgeH / 2 + 0.4);
+          x.textAlign = "left";
+          bx += b.w + 3;
+        }
+
+        y += headerRowH + 4;
+        x.font = detailTextFont;
+        x.fillStyle = "#2b303a";
+        x.textBaseline = "middle";
+        blk.noteLines.forEach((nl, i) => {
+          x.fillText(nl, left, y + detailLineH * i + detailLineH / 2);
+        });
+        y += blk.noteLines.length * detailLineH + 8;
+      }
     }
   }
 
