@@ -55,6 +55,7 @@ export function CreateAssignmentModal({
   const [paperPickerOpen, setPaperPickerOpen] = useState(false);
   const [filterSessions, setFilterSessions] = useState<string[]>([]);
   const [filterYears, setFilterYears] = useState<number[]>([]);
+  const [filterPapers, setFilterPapers] = useState<string[]>([]);
   const [loadingPapers, setLoadingPapers] = useState<boolean>(false);
 
   const [title, setTitle] = useState("");
@@ -172,11 +173,18 @@ export function CreateAssignmentModal({
   const normalizeSessionBucket = (s?: string) => {
     const low = String(s || "").toLowerCase();
     if (low.includes("jan")) return "Jan";
+    if (low.includes("feb") || low.includes("mar")) return "Mar";
     if (low.includes("oct") || low.includes("nov")) return "Oct/Nov";
     if (low.includes("may") || low.includes("jun")) return "May/June";
     return s || "Other";
   };
 
+  const getPaperBucket = (p: any) =>
+    String(p.unit_label || (p.paper_number ? `P${p.paper_number}` : "")).trim();
+
+  const availablePaperBuckets = Array.from(
+    new Set(savedPapers.map(getPaperBucket).filter(Boolean))
+  ).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const availableSessions = Array.from(
     new Set(savedPapers.map((p: any) => normalizeSessionBucket(p.session)))
   );
@@ -185,10 +193,12 @@ export function CreateAssignmentModal({
   ).sort((a, b) => b - a);
 
   const filteredSavedPapers = savedPapers.filter((p: any) => {
+    const paperOk =
+      filterPapers.length === 0 || filterPapers.includes(getPaperBucket(p));
     const sessOk =
       filterSessions.length === 0 || filterSessions.includes(normalizeSessionBucket(p.session));
     const yrOk = filterYears.length === 0 || filterYears.includes(Number(p.year));
-    return sessOk && yrOk;
+    return paperOk && sessOk && yrOk;
   });
 
   const savedPaperOptions: DropdownOption[] = filteredSavedPapers.map((p: any) => {
@@ -226,6 +236,14 @@ export function CreateAssignmentModal({
   const toggleYearFilter = (yr: number) => {
     setFilterYears((prev) =>
       prev.includes(yr) ? prev.filter((y) => y !== yr) : [...prev, yr]
+    );
+  };
+
+  const togglePaperFilter = (paperBucket: string) => {
+    setFilterPapers((prev) =>
+      prev.includes(paperBucket)
+        ? prev.filter((p) => p !== paperBucket)
+        : [...prev, paperBucket]
     );
   };
 
@@ -515,8 +533,36 @@ export function CreateAssignmentModal({
 
                       {paperPickerOpen && (
                         <div className="mt-2 rounded-2xl bg-surface border border-border shadow-xl p-3 space-y-2.5 z-30">
-                          {/* Session & Year Filters inside the same container */}
+                          {/* Paper / Session / Year Filters inside the same container */}
                           <div className="space-y-2 pb-2.5 border-b border-border/70">
+                            {availablePaperBuckets.length > 1 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted mr-1">
+                                  Paper:
+                                </span>
+                                {availablePaperBuckets.map((pb) => {
+                                  const checked = filterPapers.includes(pb);
+                                  return (
+                                    <label
+                                      key={pb}
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border cursor-pointer transition-colors ${
+                                        checked
+                                          ? "bg-secondary text-white border-secondary"
+                                          : "bg-surface-hover text-foreground border-border hover:border-secondary/40"
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={checked}
+                                        onChange={() => togglePaperFilter(pb)}
+                                        className="accent-primary w-3 h-3"
+                                      />
+                                      <span>{pb}</span>
+                                    </label>
+                                  );
+                                })}
+                              </div>
+                            )}
                             {availableSessions.length > 0 && (
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-muted mr-1">
@@ -571,10 +617,11 @@ export function CreateAssignmentModal({
                                     </label>
                                   );
                                 })}
-                                {(filterSessions.length > 0 || filterYears.length > 0) && (
+                                {(filterPapers.length > 0 || filterSessions.length > 0 || filterYears.length > 0) && (
                                   <button
                                     type="button"
                                     onClick={() => {
+                                      setFilterPapers([]);
                                       setFilterSessions([]);
                                       setFilterYears([]);
                                     }}

@@ -184,21 +184,43 @@ export function NotificationBell() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2">
                 {isPushSupported() && (
-                  <button
-                    type="button"
-                    onClick={handleToggleDevicePush}
-                    disabled={pushBusy}
-                    title={pushEnabled ? "Turn off lock-screen / desktop alerts on this device" : "Enable lock-screen / desktop alerts on this device"}
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-colors cursor-pointer border ${
-                      pushEnabled
-                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30"
-                        : "bg-surface-hover text-muted hover:text-foreground border-border"
-                    }`}
-                  >
-                    {pushBusy ? "..." : pushEnabled ? "Alerts On" : "Enable Alerts"}
-                  </button>
+                  <div className="relative group/toggle">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={pushEnabled}
+                      onClick={handleToggleDevicePush}
+                      disabled={pushBusy}
+                      aria-label={
+                        pushEnabled
+                          ? "Disable lock-screen and browser notifications"
+                          : "Enable lock-screen and browser notifications"
+                      }
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-surface-hover border border-border hover:border-primary/40 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      <span className="text-[10px] font-bold text-muted">
+                        Alerts
+                      </span>
+                      <span
+                        className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
+                          pushEnabled ? "bg-emerald-500" : "bg-neutral-300 dark:bg-neutral-600"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3 w-3 rounded-full bg-white shadow-xs transition-transform ${
+                            pushEnabled ? "translate-x-3.5" : "translate-x-0.5"
+                          }`}
+                        />
+                      </span>
+                    </button>
+                    <div className="pointer-events-none opacity-0 group-hover/toggle:opacity-100 transition-opacity duration-150 absolute right-0 top-full mt-1.5 w-52 rounded-xl bg-[#1E1424] text-white text-[10px] leading-snug px-2.5 py-2 shadow-xl z-50">
+                      {pushEnabled
+                        ? "Alerts enabled: lock-screen & browser notifications will be sent to this device. Click to turn off."
+                        : "Enable notifications to be sent to this device (desktop & mobile lock screen) when grading finishes."}
+                    </div>
+                  </div>
                 )}
                 {unreadCount > 0 && (
                   <button
@@ -225,49 +247,56 @@ export function NotificationBell() {
                   <p className="text-[11px] text-muted mt-0.5">New updates and submissions will appear here.</p>
                 </div>
               ) : (
-                visibleNotifications.map((n: StoredNotification) => (
-                  <div
-                    key={n.id}
-                    onClick={() => markAsRead(n.id)}
-                    className="group relative p-3 rounded-2xl border transition-all flex items-start gap-3 cursor-pointer bg-secondary-light/40 hover:bg-secondary-light/70 border-secondary/20 shadow-2xs"
-                  >
-                    {/* Left Medallion */}
-                    {getNotificationMedallion(n.type)}
+                <AnimatePresence initial={false}>
+                  {visibleNotifications.map((n: StoredNotification) => (
+                    <motion.div
+                      key={n.id}
+                      layout
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, x: 56, height: 0, marginTop: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0, overflow: "hidden" }}
+                      transition={{ duration: 0.22, ease: "easeOut" }}
+                      onClick={() => markAsRead(n.id)}
+                      className="group relative p-3 rounded-2xl border transition-colors flex items-start gap-3 cursor-pointer bg-secondary-light/40 hover:bg-secondary-light/70 border-secondary/20 shadow-2xs"
+                    >
+                      {/* Left Medallion */}
+                      {getNotificationMedallion(n.type)}
 
-                    {/* Content */}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-xs font-black truncate text-foreground">
-                          {n.title}
-                        </span>
-                        <span className="text-[10px] text-muted shrink-0 font-medium leading-tight">
-                          {formatRelativeTime(n.created_at)}
-                        </span>
+                      {/* Content */}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="text-xs font-black truncate text-foreground">
+                            {n.title}
+                          </span>
+                          <span className="text-[10px] text-muted shrink-0 font-medium leading-tight">
+                            {formatRelativeTime(n.created_at)}
+                          </span>
+                        </div>
+                        <div className="flex items-end justify-between gap-2 mt-0.5">
+                          <p className="text-[11px] text-muted line-clamp-2 leading-relaxed flex-1">
+                            {n.message}
+                          </p>
+                          {/* Mark as read (Eye icon) */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              markAsRead(n.id);
+                            }}
+                            className="opacity-0 group-hover:opacity-100 p-1 rounded-full hover:bg-surface-hover text-muted hover:text-foreground transition-all shrink-0 cursor-pointer"
+                            title="Mark as read"
+                            aria-label="Mark as read"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex items-end justify-between gap-2 mt-0.5">
-                        <p className="text-[11px] text-muted line-clamp-2 leading-relaxed flex-1">
-                          {n.message}
-                        </p>
-                        {/* Mark as read (Eye icon) */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            markAsRead(n.id);
-                          }}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded-full hover:bg-surface-hover text-muted hover:text-foreground transition-all shrink-0 cursor-pointer"
-                          title="Mark as read"
-                          aria-label="Mark as read"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                          </svg>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
               )}
             </div>
           </motion.div>
