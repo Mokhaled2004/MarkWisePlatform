@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       targetCodes = Array.from(new Set([subjectParam, ...fromUnits]));
     }
 
-    const [dbRows, subjectRows, paperRows] = await Promise.all([
+    const [dbRows, subjectRows, paperRows, unitMetaRows] = await Promise.all([
       sql.query(
         "SELECT id, subject_code, chapter_number, chapter_title, topics, points, order_index FROM syllabus_chapters WHERE UPPER(subject_code) = ANY($1) ORDER BY subject_code ASC, order_index ASC",
         [targetCodes]
@@ -62,11 +62,15 @@ export async function GET(request: Request) {
         }>
       >,
       sql.query(
-        "SELECT code, name, board, qualification, total_marks, duration_minutes, description FROM curriculum_subjects WHERE UPPER(code) = $1 LIMIT 1",
+        "SELECT code, name, board, qualification, total_marks, duration_minutes, paper_configs, description FROM curriculum_subjects WHERE UPPER(code) = $1 LIMIT 1",
         [subjectParam]
       ).catch(() => []) as Promise<Array<Record<string, unknown>>>,
       sql.query(
         "SELECT subject_title, board, qualification, total_marks, duration_minutes FROM exam_papers WHERE UPPER(unit_code) = $1 OR UPPER(subject_code) = $1 LIMIT 1",
+        [subjectParam]
+      ).catch(() => []) as Promise<Array<Record<string, unknown>>>,
+      sql.query(
+        "SELECT unit_code, short_label, total_marks, duration_minutes FROM curriculum_units WHERE UPPER(subject_code) = $1 ORDER BY sort_order ASC",
         [subjectParam]
       ).catch(() => []) as Promise<Array<Record<string, unknown>>>,
     ]);
@@ -131,12 +135,40 @@ export async function GET(request: Request) {
 
     const sub = subjectRows[0];
     const pap = paperRows[0];
+    const selectedUnitFilter = unitCodesParam
+      .split(",")
+      .map((u) => u.trim().toUpperCase())
+      .filter(Boolean);
+    const filteredUnitMeta =
+      selectedUnitFilter.length > 0
+        ? unitMetaRows.filter((u) =>
+            selectedUnitFilter.includes(String(u.unit_code || "").trim().toUpperCase())
+          )
+        : unitMetaRows;
+    const rawConfigs = Array.isArray(sub?.paper_configs)
+      ? (sub.paper_configs as Array<Record<string, unknown>>)
+      : [];
+    const paperPills =
+      filteredUnitMeta.length > 0
+        ? filteredUnitMeta.map((u) => ({
+            label: String(u.short_label || u.unit_code || "Unit"),
+            totalMarks: Number(u.total_marks ?? 75),
+            durationMinutes: Number(u.duration_minutes ?? 90),
+          }))
+        : rawConfigs.length > 0
+        ? rawConfigs.map((c, idx) => ({
+            label: String(c.label || `P${c.paperNumber ?? idx + 1}`),
+            totalMarks: Number(c.totalMarks ?? c.total_marks ?? 75),
+            durationMinutes: Number(c.durationMinutes ?? c.duration_minutes ?? 90),
+          }))
+        : [];
     const subjectInfo = {
       name: String(sub?.name || OFFICIAL_SUBJECT_TITLES[subjectParam] || `${subjectParam} Syllabus`),
       board: String(sub?.board || pap?.board || "Edexcel / Cambridge"),
       qualification: String(sub?.qualification || pap?.qualification || "Official Specification"),
       totalMarks: Number(sub?.total_marks ?? pap?.total_marks ?? 75),
       durationMinutes: Number(sub?.duration_minutes ?? pap?.duration_minutes ?? 90),
+      paperPills,
       description: String(
         sub?.description || `Syllabus units and topic specifications for ${subjectParam}.`
       ),

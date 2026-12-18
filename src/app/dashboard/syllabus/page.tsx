@@ -13,12 +13,19 @@ import {
 } from "@/components/syllabus/AddCustomChapterModal";
 import type { SyllabusChapterDetail } from "@/lib/syllabusData";
 
+interface PaperPill {
+  label: string;
+  totalMarks: number;
+  durationMinutes: number;
+}
+
 interface SubjectInfo {
   name: string;
   board: string;
   qualification: string;
   totalMarks: number;
   durationMinutes: number;
+  paperPills?: PaperPill[];
   description: string;
 }
 
@@ -186,12 +193,28 @@ export default function SyllabusPage() {
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
           {subject && (
             <>
-              <div className="h-10 px-4 rounded-full bg-surface border border-border text-xs flex items-center gap-1.5 shadow-2xs">
-                <span className="text-[10px] font-bold uppercase text-muted">Exam:</span>
-                <span className="font-extrabold text-foreground">
-                  {subject.totalMarks} marks · {subject.durationMinutes} min
-                </span>
-              </div>
+              {subject.paperPills && subject.paperPills.length > 0 ? (
+                subject.paperPills.map((pill) => (
+                  <div
+                    key={pill.label}
+                    className="h-10 px-4 rounded-full bg-surface border border-border text-xs flex items-center gap-1.5 shadow-2xs"
+                  >
+                    <span className="text-[10px] font-bold uppercase text-muted">
+                      {pill.label}:
+                    </span>
+                    <span className="font-extrabold text-foreground">
+                      {pill.totalMarks} marks · {pill.durationMinutes} min
+                    </span>
+                  </div>
+                ))
+              ) : (
+                <div className="h-10 px-4 rounded-full bg-surface border border-border text-xs flex items-center gap-1.5 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase text-muted">Exam:</span>
+                  <span className="font-extrabold text-foreground">
+                    {subject.totalMarks} marks · {subject.durationMinutes} min
+                  </span>
+                </div>
+              )}
               {totalHours > 0 && (
                 <div className="px-3.5 py-2 rounded-2xl bg-surface border border-border text-xs">
                   <p className="text-[10px] font-bold uppercase text-muted">Guided Hours</p>
@@ -202,30 +225,16 @@ export default function SyllabusPage() {
           )}
 
           {!isStudent && (
-            <>
-              <button
-                type="button"
-                onClick={() =>
-                  setActiveTab(activeTab === "official" ? "custom" : "official")
-                }
-                className="h-10 px-4 rounded-full bg-surface border border-border hover:border-secondary text-xs font-bold text-foreground transition-all cursor-pointer shadow-2xs"
-              >
-                {activeTab === "official"
-                  ? "← Back to My Chapters"
-                  : "Read Full Official Syllabus"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingChapter(null);
-                  setModalOpen(true);
-                }}
-                className="h-10 px-4 rounded-full bg-secondary hover:bg-secondary-hover text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
-              >
-                + Add Chapter
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingChapter(null);
+                setModalOpen(true);
+              }}
+              className="h-10 px-4 rounded-full bg-secondary hover:bg-secondary-hover text-white text-xs font-bold shadow-xs transition-all cursor-pointer"
+            >
+              + Add Chapter
+            </button>
           )}
         </div>
       </div>
