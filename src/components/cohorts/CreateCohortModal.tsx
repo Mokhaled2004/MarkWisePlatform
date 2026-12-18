@@ -47,6 +47,7 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
   const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
   const [gradingScale, setGradingScale] = useState("A*-G");
   const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(false);
+  const [subjectSearch, setSubjectSearch] = useState("");
   const subjectDropdownRef = useRef<HTMLDivElement>(null);
   const [sessionSeries, setSessionSeries] = useState(SESSION_SERIES_OPTIONS[0].value);
   const [examYear, setExamYear] = useState("2026");
@@ -276,113 +277,172 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
                   </button>
 
                   {subjectDropdownOpen && (
-                    <div className="absolute left-0 right-0 mt-2 z-50 rounded-2xl bg-surface border border-border shadow-2xl p-1.5 max-h-64 overflow-y-auto space-y-1">
-                      {subjectsList.length === 0 ? (
-                        <div className="px-3 py-2 text-xs text-muted">
-                          No synced subjects found
-                        </div>
-                      ) : (
-                        subjectsList.map((sub) => {
-                          const units = sub.units || [];
-                          const isParentAllSelected =
-                            subjectCode === sub.code && selectedUnits.length === 0;
+                    <div className="absolute left-0 right-0 mt-2 z-50 rounded-2xl bg-surface border border-border shadow-2xl p-2 space-y-2">
+                      {/* Search / Filter Input */}
+                      <div className="relative">
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                        >
+                          <circle cx="11" cy="11" r="8" />
+                          <path d="m21 21-4.3-4.3" />
+                        </svg>
+                        <input
+                          type="text"
+                          value={subjectSearch}
+                          onChange={(e) => setSubjectSearch(e.target.value)}
+                          placeholder="Search subject or unit (e.g. 0620, Chem, S1)..."
+                          autoFocus
+                          className="w-full pl-8 pr-7 py-2 rounded-xl bg-background border border-border text-xs text-foreground placeholder:text-muted/60 focus:outline-none focus:border-secondary"
+                        />
+                        {subjectSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setSubjectSearch("")}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] text-muted hover:text-foreground cursor-pointer"
+                            aria-label="Clear search"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
 
+                      {(() => {
+                        const q = subjectSearch.trim().toLowerCase();
+                        const filteredSubjects = subjectsList
+                          .map((sub) => {
+                            const units = sub.units || [];
+                            const subMatches =
+                              !q ||
+                              sub.code.toLowerCase().includes(q) ||
+                              sub.name.toLowerCase().includes(q) ||
+                              (sub.board || "").toLowerCase().includes(q);
+                            const matchingUnits = q
+                              ? units.filter(
+                                  (u) =>
+                                    u.unit_code.toLowerCase().includes(q) ||
+                                    u.short_label.toLowerCase().includes(q) ||
+                                    u.name.toLowerCase().includes(q)
+                                )
+                              : [];
+                            if (!subMatches && matchingUnits.length === 0) return null;
+                            return { sub, matchingUnits };
+                          })
+                          .filter(Boolean) as Array<{
+                          sub: MainSubjectItem;
+                          matchingUnits: SubjectUnitOption[];
+                        }>;
+
+                        if (filteredSubjects.length === 0) {
                           return (
-                            <div key={sub.code} className="space-y-0.5">
-                              {/* Parent Subject Row (selects all child units) */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSubjectCode(sub.code);
-                                  setSelectedUnits([]);
-                                  setSubjectDropdownOpen(false);
-                                }}
-                                className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                                  isParentAllSelected
-                                    ? "bg-secondary text-white"
-                                    : "hover:bg-background text-foreground"
-                                }`}
-                              >
-                                <span className="truncate">
-                                  {sub.code} · {sub.name}
-                                  {sub.board ? ` (${sub.board})` : ""}
-                                </span>
-                                <span className="flex items-center gap-1.5 shrink-0">
-                                  {units.length > 0 && (
-                                    <span
-                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                        isParentAllSelected
-                                          ? "bg-white/20 text-white"
-                                          : "bg-primary/10 text-primary"
-                                      }`}
-                                    >
-                                      All Units
-                                    </span>
-                                  )}
-                                  {isParentAllSelected && (
-                                    <svg
-                                      viewBox="0 0 24 24"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      strokeWidth="2.5"
-                                      strokeLinecap="round"
-                                      strokeLinejoin="round"
-                                      className="w-3.5 h-3.5"
-                                    >
-                                      <path d="M20 6 9 17l-5-5" />
-                                    </svg>
-                                  )}
-                                </span>
-                              </button>
+                            <div className="px-3 py-2 text-xs text-muted">
+                              {subjectsList.length === 0
+                                ? "No synced subjects found"
+                                : `No subjects matching "${subjectSearch}"`}
+                            </div>
+                          );
+                        }
 
-                              {/* Nested Child Units */}
-                              {units.map((u) => {
-                                const isUnitSelected =
-                                  subjectCode === sub.code &&
-                                  selectedUnits.length === 1 &&
-                                  selectedUnits[0] === u.unit_code;
-                                return (
+                        return (
+                          <div className="space-y-1">
+                            {filteredSubjects.map(({ sub, matchingUnits }) => {
+                              const units = sub.units || [];
+                              const isSubjectSelected = subjectCode === sub.code;
+                              const isParentAllSelected =
+                                isSubjectSelected && selectedUnits.length === 0;
+
+                              return (
+                                <div key={sub.code} className="space-y-0.5">
+                                  {/* Main Subject Row */}
                                   <button
-                                    key={u.unit_code}
                                     type="button"
                                     onClick={() => {
                                       setSubjectCode(sub.code);
-                                      setSelectedUnits([u.unit_code]);
+                                      setSelectedUnits([]);
                                       setSubjectDropdownOpen(false);
+                                      setSubjectSearch("");
                                     }}
-                                    className={`w-full pl-7 pr-3 py-1.5 rounded-xl text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
-                                      isUnitSelected
-                                        ? "bg-primary text-white font-bold"
-                                        : "hover:bg-background text-foreground/85"
+                                    className={`w-full px-3 py-2 rounded-xl text-left text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                      isSubjectSelected
+                                        ? "bg-secondary text-white"
+                                        : "hover:bg-background text-foreground"
                                     }`}
                                   >
-                                    <span className="flex items-center gap-2 truncate">
-                                      <span className="opacity-50 font-mono">↳</span>
-                                      <span className="font-bold">{u.short_label}</span>
-                                      <span className="truncate opacity-80">
-                                        · {u.name} ({u.unit_code})
-                                      </span>
+                                    <span className="truncate">
+                                      {sub.code} · {sub.name}
+                                      {sub.board ? ` (${sub.board})` : ""}
                                     </span>
-                                    {isUnitSelected && (
-                                      <svg
-                                        viewBox="0 0 24 24"
-                                        fill="none"
-                                        stroke="currentColor"
-                                        strokeWidth="2.5"
-                                        strokeLinecap="round"
-                                        strokeLinejoin="round"
-                                        className="w-3.5 h-3.5 shrink-0"
-                                      >
-                                        <path d="M20 6 9 17l-5-5" />
-                                      </svg>
-                                    )}
+                                    <span className="flex items-center gap-1.5 shrink-0">
+                                      {units.length > 0 && (
+                                        <span
+                                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                            isSubjectSelected
+                                              ? "bg-white/20 text-white"
+                                              : "bg-primary/10 text-primary"
+                                          }`}
+                                        >
+                                          {isParentAllSelected
+                                            ? `All (${units.length})`
+                                            : `${units.length} units`}
+                                        </span>
+                                      )}
+                                      {isSubjectSelected && (
+                                        <svg
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="2.5"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                          className="w-3.5 h-3.5"
+                                        >
+                                          <path d="M20 6 9 17l-5-5" />
+                                        </svg>
+                                      )}
+                                    </span>
                                   </button>
-                                );
-                              })}
-                            </div>
-                          );
-                        })
-                      )}
+
+                                  {/* Show matching units inline only when searching */}
+                                  {matchingUnits.map((u) => {
+                                    const isUnitSelected =
+                                      subjectCode === sub.code &&
+                                      selectedUnits.length === 1 &&
+                                      selectedUnits[0] === u.unit_code;
+                                    return (
+                                      <button
+                                        key={u.unit_code}
+                                        type="button"
+                                        onClick={() => {
+                                          setSubjectCode(sub.code);
+                                          setSelectedUnits([u.unit_code]);
+                                          setSubjectDropdownOpen(false);
+                                          setSubjectSearch("");
+                                        }}
+                                        className={`w-full pl-7 pr-3 py-1.5 rounded-xl text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                                          isUnitSelected
+                                            ? "bg-primary text-white font-bold"
+                                            : "hover:bg-background text-foreground/85"
+                                        }`}
+                                      >
+                                        <span className="flex items-center gap-2 truncate">
+                                          <span className="opacity-50 font-mono">↳</span>
+                                          <span className="font-bold">{u.short_label}</span>
+                                          <span className="truncate opacity-80">
+                                            · {u.name} ({u.unit_code})
+                                          </span>
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
