@@ -66,7 +66,7 @@ export function CohortSwitcher({ onOpenCreateModal, align = "right" }: CohortSwi
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.96 }}
             transition={{ duration: 0.15 }}
-            className={`absolute ${align === "right" ? "right-0" : "left-0"} mt-2 w-72 rounded-3xl bg-surface border border-border shadow-xl z-50 p-2 overflow-hidden`}
+            className={`absolute ${align === "right" ? "left-0 md:left-auto md:right-0" : "left-0"} mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-3xl bg-surface border border-border shadow-xl z-50 p-2 overflow-hidden`}
           >
             <div className="px-3 py-2 border-b border-border/80 flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-muted">
