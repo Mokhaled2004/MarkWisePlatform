@@ -140,8 +140,8 @@ export function GradingQueueKpiCard() {
   }, [fetchKpi]);
 
   const totalActionable = count + reviewCount;
-  const pendingShare =
-    totalActionable > 0 ? Math.round((count / totalActionable) * 100) : 0;
+  const gradedShare =
+    totalActionable > 0 ? Math.round((reviewCount / totalActionable) * 100) : 100;
 
   if (isStudent) {
     return (
@@ -282,9 +282,15 @@ export function GradingQueueKpiCard() {
                 {count === 1 ? "Paper" : "Papers"}
               </span>
             </div>
-            {!isLoading && totalActionable > 0 && (
-              <span className="text-[11px] font-mono font-bold text-muted shrink-0">
-                {pendingShare}%
+            {!isLoading && (
+              <span
+                className={`text-[11px] font-bold shrink-0 ${
+                  count > 0 ? "text-primary" : "text-success"
+                }`}
+              >
+                {count > 0
+                  ? `${reviewCount} of ${totalActionable} graded`
+                  : "Nothing to grade"}
               </span>
             )}
           </div>
@@ -297,8 +303,8 @@ export function GradingQueueKpiCard() {
               style={{
                 width: isLoading
                   ? "30%"
-                  : totalActionable > 0
-                  ? `${Math.max(12, pendingShare)}%`
+                  : count > 0
+                  ? `${Math.max(12, gradedShare)}%`
                   : "100%",
               }}
             />

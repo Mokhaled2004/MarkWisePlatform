@@ -247,6 +247,7 @@ export function MergedHighlightCard({
         {
           type: "bar",
           barWidth: 26,
+          barMinHeight: 12,
           showBackground: true,
           backgroundStyle: {
             color: palette.track,
