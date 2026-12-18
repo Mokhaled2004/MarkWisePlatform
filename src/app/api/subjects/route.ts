@@ -8,11 +8,18 @@ export interface SubjectUnitOption {
   papers_count: number;
 }
 
+export interface GradingVariantOption {
+  code: string;
+  label: string;
+  scale: string;
+}
+
 export interface MainSubjectOption {
   code: string;
   name: string;
   board: string;
   qualification: string;
+  grading_variants?: GradingVariantOption[];
   units: SubjectUnitOption[];
 }
 
@@ -29,7 +36,7 @@ export async function GET() {
 
     const [subRows, unitRows, paperRows] = await Promise.all([
       sql`
-        SELECT code, name, board, qualification
+        SELECT code, name, board, qualification, grading_variants
         FROM curriculum_subjects
         ORDER BY code ASC
       `.catch(() => []),
@@ -70,11 +77,23 @@ export async function GET() {
     for (const s of subRows as Array<Record<string, unknown>>) {
       const code = String(s.code || "").trim().toUpperCase();
       if (!code) continue;
+      const rawVariants = Array.isArray(s.grading_variants)
+        ? s.grading_variants
+            .map((v: unknown) => {
+              const obj = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+              const vCode = String(obj.code || "").trim();
+              const vLabel = String(obj.label || "").trim();
+              const vScale = String(obj.scale || "").trim();
+              return vCode && vScale ? { code: vCode, label: vLabel || `${vCode} (${vScale})`, scale: vScale } : null;
+            })
+            .filter((v: GradingVariantOption | null): v is GradingVariantOption => v !== null)
+        : [];
       byCode.set(code, {
         code,
         name: String(s.name || code),
         board: String(s.board || ""),
         qualification: String(s.qualification || ""),
+        grading_variants: rawVariants,
         units: [],
       });
     }

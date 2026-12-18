@@ -205,7 +205,7 @@ export async function POST(request: Request) {
     validTeacherName = userCheck[0].full_name || "teacher";
 
     const body = await request.json();
-    const { name, session_term, subject_code, unit_codes } = body;
+    const { name, session_term, subject_code, unit_codes, grading_scale } = body;
 
     if (!name || !session_term) {
       return NextResponse.json(
@@ -232,6 +232,7 @@ export async function POST(request: Request) {
 
     const newId = `coh_${crypto.randomUUID()}`;
 
+    const normalizedScale = grading_scale === "9-1" ? "9-1" : "A*-G";
     const inserted = await withDbRetry(async () => {
       return await db
         .insert(teacherCohorts)
@@ -242,6 +243,7 @@ export async function POST(request: Request) {
           session_term: session_term.trim(),
           subject_code: subject_code?.trim() || "YMA01",
           unit_codes: normalizedUnits,
+          grading_scale: normalizedScale,
           class_code: classCode,
           is_active: true,
           created_at: new Date(),

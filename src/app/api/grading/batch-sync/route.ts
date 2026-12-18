@@ -5,7 +5,7 @@ import { db, withDbRetry } from "@/lib/db";
 import { assignments, studentSubmissions } from "@/lib/db/schema";
 import { sendUserNotification } from "@/lib/server/push";
 import { computeGradeFromBoundaries } from "@/lib/grade-boundaries";
-import { fetchPaperGradeBoundaries } from "@/lib/server/grade-boundaries";
+import { fetchPaperGradeBoundaries, fetchCohortGradingScale } from "@/lib/server/grade-boundaries";
 
 const PYTHON_BACKEND_URL = process.env.PYTHON_BACKEND_URL || "http://127.0.0.1:8000";
 
@@ -65,9 +65,12 @@ export async function POST(request: Request) {
       const awarded = Number(rep.total_marks_awarded || 0);
       const available = Number(rep.total_marks_available || 0);
       const pctNum = available > 0 ? Math.round((awarded / available) * 100) : 0;
-      const boundaries = asg.paper_id ? await fetchPaperGradeBoundaries(asg.paper_id) : null;
-      const gradeRes = boundaries
-        ? computeGradeFromBoundaries(awarded, available, boundaries)
+      const [boundaries, gradingScale] = await Promise.all([
+        asg.paper_id ? fetchPaperGradeBoundaries(asg.paper_id) : Promise.resolve(null),
+        fetchCohortGradingScale(asg.cohort_id),
+      ]);
+      const gradeRes = boundaries || gradingScale === "9-1"
+        ? computeGradeFromBoundaries(awarded, available, boundaries, gradingScale)
         : null;
       const grade = gradeRes?.grade || String(rep.grade || "U");
 

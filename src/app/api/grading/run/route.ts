@@ -11,7 +11,7 @@ import { verifyToken } from "@/lib/server/auth-db";
 import { readSubmissionFile, getMimeType, saveCohortReportJson } from "@/lib/server/storage";
 import { resolveCohortSlugById } from "@/lib/server/cohort-paths";
 import { computeGradeFromBoundaries } from "@/lib/grade-boundaries";
-import { fetchPaperGradeBoundaries } from "@/lib/server/grade-boundaries";
+import { fetchPaperGradeBoundaries, fetchCohortGradingScale } from "@/lib/server/grade-boundaries";
 
 export const maxDuration = 900;
 
@@ -148,6 +148,7 @@ async function gradeSingleSubmission(params: {
   const fname = path.basename(sub.file_path);
   const mime = getMimeType(fname);
   const isPastPaper = asg.type === "pastpaper";
+  const gradingScale = await fetchCohortGradingScale(asg.cohort_id);
 
   if (isPastPaper) {
     if (!asg.paper_id) {
@@ -242,16 +243,17 @@ async function gradeSingleSubmission(params: {
       reportPayload = (await pyRes.json()) as Record<string, unknown>;
     }
     reportPayload.grading_mode = "pastpaper";
-    if (paperBoundaries && !reportPayload.is_incomplete) {
+    if ((paperBoundaries || gradingScale === "9-1") && !reportPayload.is_incomplete) {
       const gInfo = computeGradeFromBoundaries(
         Number(reportPayload.total_marks_awarded || 0),
         Number(reportPayload.total_marks_available || 75),
-        paperBoundaries
+        paperBoundaries,
+        gradingScale
       );
       reportPayload.grade = gInfo.grade;
       reportPayload.grade_title = gInfo.grade_title;
       reportPayload.badge_color = gInfo.badge_color;
-      reportPayload.grade_boundaries_used = true;
+      reportPayload.grade_boundaries_used = gInfo.used_boundaries;
     }
     return { report: reportPayload, newCache: null };
   }
@@ -345,7 +347,19 @@ async function gradeSingleSubmission(params: {
   const available = Number(classifiedReport.total_marks_available || 0);
   const pctNum = available > 0 ? Math.round((awarded / available) * 100) : 0;
   const computedGrade =
-    pctNum >= 90 ? "A*" : pctNum >= 80 ? "A" : pctNum >= 70 ? "B" : pctNum >= 60 ? "C" : pctNum >= 50 ? "D" : "U";
+    gradingScale === "9-1"
+      ? computeGradeFromBoundaries(awarded, available, null, gradingScale).grade
+      : pctNum >= 90
+      ? "A*"
+      : pctNum >= 80
+      ? "A"
+      : pctNum >= 70
+      ? "B"
+      : pctNum >= 60
+      ? "C"
+      : pctNum >= 50
+      ? "D"
+      : "U";
 
   // Extract matched questions to cache on the assignment if not yet cached
   let newCache: CachedQuestionEntry[] | null = null;

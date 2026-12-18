@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, withDbRetry } from "@/lib/db";
 import { studentSubmissions } from "@/lib/db/schema";
 import { computeGradeFromBoundaries } from "@/lib/grade-boundaries";
-import { fetchPaperGradeBoundaries } from "@/lib/server/grade-boundaries";
+import { fetchPaperGradeBoundaries, fetchGradingScaleByAssignmentId } from "@/lib/server/grade-boundaries";
 
 export async function PATCH(
   request: Request,
@@ -77,8 +77,11 @@ export async function PATCH(
     const effectiveAwarded =
       effectiveOverride !== null && effectiveOverride !== undefined ? effectiveOverride : nextAwarded;
     const pctNum = Math.round((effectiveAwarded / totalAvail) * 100);
-    const paperBoundaries = await fetchPaperGradeBoundaries(sub.paper_id);
-    const gradeInfo = computeGradeFromBoundaries(effectiveAwarded, totalAvail, paperBoundaries);
+    const [paperBoundaries, gradingScale] = await Promise.all([
+      fetchPaperGradeBoundaries(sub.paper_id),
+      fetchGradingScaleByAssignmentId(sub.assignment_id),
+    ]);
+    const gradeInfo = computeGradeFromBoundaries(effectiveAwarded, totalAvail, paperBoundaries, gradingScale);
     const newGrade = gradeInfo.grade;
     const nextFeedback = teacher_feedback !== undefined ? teacher_feedback : sub.teacher_feedback;
 

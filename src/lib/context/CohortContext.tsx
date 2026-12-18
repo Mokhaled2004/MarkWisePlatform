@@ -9,6 +9,7 @@ export interface CohortItem {
   session_term: string;
   subject_code: string;
   unit_codes?: string[];
+  grading_scale?: string;
   class_code: string;
   is_active: boolean;
   students_count: number;
@@ -27,6 +28,7 @@ interface CohortContextType {
     session_term: string;
     subject_code?: string;
     unit_codes?: string[];
+    grading_scale?: string;
   }) => Promise<CohortItem>;
   joinCohort: (classCode: string) => Promise<{ cohort: CohortItem; already_joined: boolean }>;
   isLoading: boolean;

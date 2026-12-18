@@ -34,6 +34,7 @@ export const teacherCohorts = pgTable("teacher_cohorts", {
   session_term: varchar("session_term", { length: 100 }).notNull(),
   subject_code: varchar("subject_code", { length: 100 }).default("WST01").notNull(),
   unit_codes: json("unit_codes").$type<string[]>().default([]).notNull(),
+  grading_scale: varchar("grading_scale", { length: 20 }).default("A*-G").notNull(),
   class_code: varchar("class_code", { length: 50 }).notNull().unique(),
   is_active: boolean("is_active").default(true).notNull(),
   created_at: timestamp("created_at").defaultNow().notNull(),

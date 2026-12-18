@@ -13,10 +13,17 @@ interface SubjectUnitOption {
   papers_count: number;
 }
 
+interface GradingVariantOption {
+  code: string;
+  label: string;
+  scale: string;
+}
+
 interface MainSubjectItem {
   code: string;
   name: string;
   board?: string;
+  grading_variants?: GradingVariantOption[];
   units?: SubjectUnitOption[];
 }
 
@@ -38,6 +45,7 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
   const [loadingSubjects, setLoadingSubjects] = useState(false);
   const [subjectCode, setSubjectCode] = useState("");
   const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
+  const [gradingScale, setGradingScale] = useState("A*-G");
   const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(false);
   const subjectDropdownRef = useRef<HTMLDivElement>(null);
   const [sessionSeries, setSessionSeries] = useState(SESSION_SERIES_OPTIONS[0].value);
@@ -61,6 +69,19 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
     document.addEventListener("mousedown", onOutside);
     return () => document.removeEventListener("mousedown", onOutside);
   }, [subjectDropdownOpen]);
+
+  // Sync default grading scale when selected subject changes
+  useEffect(() => {
+    const active = subjectsList.find((s) => s.code === subjectCode);
+    const variants = active?.grading_variants || [];
+    if (variants.length > 0) {
+      setGradingScale((prev) =>
+        variants.some((v) => v.scale === prev) ? prev : variants[0].scale
+      );
+    } else {
+      setGradingScale("A*-G");
+    }
+  }, [subjectCode, subjectsList]);
 
   // Fetch created subjects from DB whenever modal opens
   useEffect(() => {
@@ -124,6 +145,7 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
         name: name.trim(),
         subject_code: subjectCode.trim(),
         unit_codes: selectedUnits,
+        grading_scale: gradingScale,
         session_term: formattedSession,
       });
       // Reset form
@@ -418,6 +440,38 @@ export function CreateCohortModal({ isOpen, onClose }: CreateCohortModalProps) {
                           >
                             <span>{u.short_label}</span>
                             <span className="opacity-75 font-normal">· {u.name}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {(() => {
+                const active = subjectsList.find((s) => s.code === subjectCode);
+                const variants = active?.grading_variants || [];
+                if (variants.length <= 1) return null;
+                return (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-bold text-foreground">
+                      Grading Scale
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {variants.map((v) => {
+                        const isSelected = gradingScale === v.scale;
+                        return (
+                          <button
+                            key={v.code}
+                            type="button"
+                            onClick={() => setGradingScale(v.scale)}
+                            className={`px-3.5 py-2 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                              isSelected
+                                ? "bg-secondary text-white border-secondary"
+                                : "bg-background text-foreground border-border hover:border-secondary/50"
+                            }`}
+                          >
+                            {v.label}
                           </button>
                         );
                       })}
