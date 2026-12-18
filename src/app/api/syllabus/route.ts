@@ -38,7 +38,7 @@ export async function GET(request: Request) {
 
     const [dbRows, subjectRows, paperRows] = await Promise.all([
       sql.query(
-        "SELECT id, subject_code, chapter_number, chapter_title, topics, order_index FROM syllabus_chapters WHERE UPPER(subject_code) = ANY($1) ORDER BY subject_code ASC, order_index ASC",
+        "SELECT id, subject_code, chapter_number, chapter_title, topics, points, order_index FROM syllabus_chapters WHERE UPPER(subject_code) = ANY($1) ORDER BY subject_code ASC, order_index ASC",
         [targetCodes]
       ) as unknown as Promise<
         Array<{
@@ -46,7 +46,13 @@ export async function GET(request: Request) {
           subject_code: string;
           chapter_number: string;
           chapter_title: string;
-          topics: Array<{
+          topics?: Array<{
+            spec_ref?: string;
+            point?: string;
+            guidance?: string;
+            sow?: string | null;
+          }>;
+          points?: Array<{
             spec_ref?: string;
             point?: string;
             guidance?: string;
@@ -66,7 +72,12 @@ export async function GET(request: Request) {
     ]);
 
     const chapters: SyllabusChapterDetail[] = dbRows.map((row) => {
-      const dbTopics = Array.isArray(row.topics) ? row.topics : [];
+      const dbTopics =
+        Array.isArray(row.points) && row.points.length > 0
+          ? row.points
+          : Array.isArray(row.topics)
+          ? row.topics
+          : [];
       const subtopics = dbTopics
         .map((t) =>
           t.spec_ref && t.point

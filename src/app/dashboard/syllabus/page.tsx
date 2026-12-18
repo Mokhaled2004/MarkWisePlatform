@@ -253,7 +253,7 @@ export default function SyllabusPage() {
                 : "text-muted hover:text-foreground"
             }`}
           >
-            Official Edexcel Syllabus ({chapters.length})
+            Official Syllabus ({chapters.length})
           </button>
         </div>
 
@@ -299,7 +299,7 @@ export default function SyllabusPage() {
             </h3>
             <p className="text-xs text-muted max-w-md mt-1.5 leading-relaxed">
               {isStudent
-                ? "Your teacher hasn't added a custom chapter breakdown for this subject yet. You can still browse the full official Edexcel syllabus."
+                ? "Your teacher hasn't added a custom chapter breakdown for this subject yet. You can still browse the full official syllabus."
                 : "Split official Edexcel units into your own note chapters (for example dividing Unit 1 into Chapter 1 and Chapter 2) and map each one to its real parent unit."}
             </p>
             <div className="flex items-center gap-3 mt-5 flex-wrap justify-center">
