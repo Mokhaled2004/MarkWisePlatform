@@ -133,7 +133,7 @@ export function NotificationBell() {
   }
 
   return (
-    <div ref={containerRef} className="fixed top-6 right-6 z-40">
+    <div ref={containerRef} className="fixed top-2.5 right-4 md:top-6 md:right-6 z-40">
       
       {/* Floating Bell Trigger Button (Matches the User's Screenshot) */}
       <button

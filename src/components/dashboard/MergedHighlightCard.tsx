@@ -318,7 +318,7 @@ export function MergedHighlightCard({
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full min-h-[380px] lg:min-h-[460px] pointer-events-none"
+      className="relative w-full h-auto lg:h-full lg:min-h-[460px] pointer-events-none"
     >
       {/* Mobile / Tablet fallback */}
       <div className="lg:hidden pointer-events-auto w-full rounded-3xl bg-surface border border-border p-5 space-y-5 shadow-xs">

@@ -43,28 +43,33 @@ export default function DashboardLayout({
     <GradingProvider>
       <div className="min-h-screen bg-background text-foreground flex antialiased font-sans">
       
-      {/* Mobile Floating Menu Button (NO NAVBAR - Just a small floating icon on mobile) */}
-      <button
-        onClick={() => setMobileSidebarOpen(true)}
-        className="md:hidden fixed top-4 left-4 z-40 p-2.5 rounded-2xl bg-surface border border-border text-foreground shadow-md cursor-pointer"
-        aria-label="Open Sidebar"
-      >
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-      </button>
-
       {/* Floating Island Sidebar */}
       <DashboardSidebar
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
       />
 
-      {/* Main Dashboard Content Shell (NO NAVBAR - Pure clean canvas) */}
+      {/* Main Dashboard Content Shell */}
       <main
         suppressHydrationWarning
         className="flex-1 min-w-0 h-screen overflow-y-scroll relative"
       >
+        {/* Sticky Mobile Top Bar (prevents hamburger & notification bell from overlapping scrolled cards) */}
+        <div className="sticky top-0 z-30 md:hidden h-16 px-4 flex items-center justify-between bg-background/95 backdrop-blur-md border-b border-border/60">
+          <button
+            onClick={() => setMobileSidebarOpen(true)}
+            className="p-2.5 rounded-2xl bg-surface border border-border text-foreground shadow-xs cursor-pointer active:scale-95 transition-transform"
+            aria-label="Open Sidebar"
+          >
+            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <span className="text-xs font-extrabold uppercase tracking-widest text-muted">
+            MarkWise
+          </span>
+          <div className="w-11 shrink-0" aria-hidden="true" />
+        </div>
         {/* Loading Overlay */}
         {showLoading && (
           <div className="absolute inset-0 z-20 bg-background flex flex-col items-center justify-center">
@@ -88,7 +93,7 @@ export default function DashboardLayout({
         )}
 
         {/* Children segment is ALWAYS rendered so Next.js Instant Navigation validator never drops it */}
-        <div className={`px-4 pt-20 pb-6 sm:px-8 sm:pt-20 md:p-10 max-w-7xl mx-auto ${showLoading || showRedirecting ? "invisible pointer-events-none" : ""}`}>
+        <div className={`px-4 pt-5 pb-6 sm:px-8 sm:pt-6 md:p-10 max-w-7xl mx-auto ${showLoading || showRedirecting ? "invisible pointer-events-none" : ""}`}>
           {children}
         </div>
       </main>
