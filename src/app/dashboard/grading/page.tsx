@@ -21,7 +21,6 @@ import { SubmissionBadges } from "@/components/grading/SubmissionBadges";
 import {
   computeNearMissInfo,
   detectCopyPatterns,
-  needsAttentionReview,
 } from "@/lib/grading-insights";
 
 interface SavedPaper {
@@ -95,7 +94,7 @@ export default function GradingQueuePage() {
   const [error, setError] = useState<string | null>(null);
 
   // Filter & Search
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "GRADED" | "REVIEWED" | "NEEDS_REVIEW">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "GRADED" | "REVIEWED">("ALL");
   const [taskTypeFilter, setTaskTypeFilter] = useState<string>("ALL");
   const [studentFilter, setStudentFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -530,7 +529,6 @@ export default function GradingQueuePage() {
         item.assignment_title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (item.candidate_number || "").toLowerCase().includes(searchQuery.toLowerCase());
 
-      const itemBounds = item.paper_id ? boundariesByPaperId.get(item.paper_id) ?? null : null;
       const matchesStatus =
         statusFilter === "ALL"
           ? true
@@ -538,8 +536,6 @@ export default function GradingQueuePage() {
           ? item.submission_status === "PENDING_GRADING"
           : statusFilter === "GRADED"
           ? item.submission_status === "AI_GRADED" || item.submission_status === "GRADED"
-          : statusFilter === "NEEDS_REVIEW"
-          ? needsAttentionReview(item, itemBounds, activeCohort?.grading_scale)
           : item.submission_status === "REVIEWED";
 
       const matchesTaskType =
@@ -552,7 +548,7 @@ export default function GradingQueuePage() {
 
       return matchesSearch && matchesStatus && matchesTaskType && matchesStudent;
     });
-  }, [queue, searchQuery, statusFilter, taskTypeFilter, studentFilter, boundariesByPaperId, activeCohort?.grading_scale]);
+  }, [queue, searchQuery, statusFilter, taskTypeFilter, studentFilter]);
 
   // Group filtered items by Assignment
   const assignmentGroups: AssignmentGroup[] = useMemo(() => {
@@ -763,13 +759,6 @@ export default function GradingQueuePage() {
     (i) => i.submission_status === "AI_GRADED" || i.submission_status === "GRADED"
   ).length;
   const reviewedCount = queue.filter((i) => i.submission_status === "REVIEWED").length;
-  const needsReviewCount = queue.filter((i) =>
-    needsAttentionReview(
-      i,
-      i.paper_id ? boundariesByPaperId.get(i.paper_id) ?? null : null,
-      activeCohort?.grading_scale
-    )
-  ).length;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
@@ -866,15 +855,6 @@ export default function GradingQueuePage() {
             }`}
           >
             Reviewed ({reviewedCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setStatusFilter("NEEDS_REVIEW")}
-            className={`h-full px-3.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-              statusFilter === "NEEDS_REVIEW" ? "bg-rose-600 text-white" : "text-muted hover:text-foreground"
-            }`}
-          >
-            Needs Review ({needsReviewCount})
           </button>
         </div>
       </div>
