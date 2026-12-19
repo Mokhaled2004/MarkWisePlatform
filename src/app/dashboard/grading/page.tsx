@@ -1043,7 +1043,7 @@ export default function GradingQueuePage() {
                             group,
                           })
                         }
-                        className="px-4 py-2 rounded-full bg-secondary hover:bg-[#1a1020] disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-all cursor-pointer flex items-center gap-2 shrink-0"
+                        className="h-10 px-4 rounded-full bg-secondary hover:bg-[#1a1020] disabled:opacity-50 text-white text-xs font-bold shadow-sm transition-all cursor-pointer inline-flex items-center gap-2 shrink-0"
                       >
                         {isBatchGrading || submittingBatchId === `batch:${group.assignmentId}` ? (
                           <span className="flex items-center gap-1.5">
