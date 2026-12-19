@@ -653,3 +653,70 @@ export async function putRuntimeCacheObject(
   await fs.mkdir(path.dirname(fullPath), { recursive: true });
   await fs.writeFile(fullPath, bytes);
 }
+
+export async function saveVoiceNoteFile(params: {
+  submissionId: string;
+  questionIndex: number;
+  filename: string;
+  bytes: Buffer;
+  contentType: string;
+}): Promise<string> {
+  const safeSub = sanitizeSegment(params.submissionId);
+  const safeFile = `${Date.now()}_q${params.questionIndex}_${sanitizeSegment(params.filename)}`;
+  const relativeKey = `voice_notes/${safeSub}/${safeFile}`;
+
+  if (getStorageProvider() === "cloud-http") {
+    const { url, headers } = signS3Headers("PUT", relativeKey, params.contentType, "runtime", params.bytes);
+    const res = await fetch(url, {
+      method: "PUT",
+      headers,
+      body: new Uint8Array(params.bytes),
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      throw new Error(`Voice note upload failed (${res.status}): ${errBody}`);
+    }
+    return relativeKey;
+  }
+
+  const fullPath = path.join(getRuntimeDataRoot(), ...relativeKey.split("/"));
+  await fs.mkdir(path.dirname(fullPath), { recursive: true });
+  await fs.writeFile(fullPath, params.bytes);
+  return relativeKey;
+}
+
+export async function readVoiceNoteFile(rawKey: string): Promise<Buffer> {
+  const clean = rawKey.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  if (getStorageProvider() === "cloud-http") {
+    const { url, headers } = signS3Headers("GET", clean, undefined, "runtime");
+    const res = await fetch(url, { method: "GET", headers });
+    if (!res.ok) throw new Error(`Voice note not found (${res.status}).`);
+    return Buffer.from(await res.arrayBuffer());
+  }
+  const root = path.resolve(getRuntimeDataRoot());
+  const fullPath = path.resolve(root, clean);
+  if (!fullPath.startsWith(root + path.sep)) {
+    throw new Error("Invalid voice note path.");
+  }
+  return await fs.readFile(fullPath);
+}
+
+export async function deleteVoiceNoteFile(rawKey: string | null | undefined): Promise<void> {
+  if (!rawKey) return;
+  const clean = rawKey.trim().replace(/\\/g, "/").replace(/^\/+/, "");
+  if (!clean) return;
+  try {
+    if (getStorageProvider() === "cloud-http") {
+      const { url, headers } = signS3Headers("DELETE", clean, undefined, "runtime");
+      await fetch(url, { method: "DELETE", headers });
+      return;
+    }
+    const root = path.resolve(getRuntimeDataRoot());
+    const fullPath = path.resolve(root, clean);
+    if (fullPath.startsWith(root + path.sep)) {
+      await fs.unlink(fullPath).catch(() => {});
+    }
+  } catch {
+    // Non-fatal cleanup
+  }
+}

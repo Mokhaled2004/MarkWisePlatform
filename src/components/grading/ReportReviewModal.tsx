@@ -6,6 +6,8 @@ import { CatLoader } from "@/components/ui/CatLoader";
 import { useToast } from "@/lib/context/NotificationContext";
 import { useAuth } from "@/lib/context/AuthContext";
 import { fetchSyllabusLookupMaps, resolveSyllabusTopicName, type SyllabusLookupMaps } from "@/lib/syllabus-lookup";
+import { InlineMarkPills } from "@/components/grading/InlineMarkPills";
+import { VoiceNoteControl, type QuestionVoiceNote } from "@/components/grading/VoiceNoteControl";
 
 function gradeFromPct(pctNum: number): string {
   return pctNum >= 90
@@ -189,6 +191,51 @@ export function ReportReviewModal({
       setHasQuestionEdits(true);
       return recomputed;
     });
+  };
+
+  const toggleMarkPoint = (qIdx: number, pIdx: number, isAuto: boolean, mpIdx: number) => {
+    setDraftReport((prev) => {
+      if (!prev || !Array.isArray(prev.questions)) return prev;
+      const cloned = JSON.parse(JSON.stringify(prev));
+      const q = cloned.questions[qIdx];
+      if (!q) return prev;
+      const partsArr = isAuto ? q.grading?.parts_grading : q.parts;
+      if (!Array.isArray(partsArr) || !partsArr[pIdx]) return prev;
+
+      const part = partsArr[pIdx];
+      const mps = Array.isArray(part.mark_points_awarded) ? part.mark_points_awarded : [];
+      if (!mps[mpIdx]) return prev;
+      mps[mpIdx].awarded = !Boolean(mps[mpIdx].awarded);
+      part.teacher_edited = true;
+
+      const maxM = Number(part.marks_available ?? part.marks ?? 999);
+      const summed = mps.reduce((acc: number, mp: any) => {
+        if (!mp?.awarded) return acc;
+        const m = String(mp?.code || "").match(/(\d+)$/);
+        return acc + (m ? Number(m[1]) : 1);
+      }, 0);
+      part.marks_awarded = Math.max(0, Math.min(maxM, summed));
+
+      const recomputed = recomputeReportTotals(cloned, totalAvailable);
+      setOverrideScore(String(recomputed.total_marks_awarded ?? 0));
+      setHasQuestionEdits(true);
+      return recomputed;
+    });
+  };
+
+  const updateQuestionVoiceNote = (qIdx: number, nextNote: QuestionVoiceNote | null) => {
+    setDraftReport((prev) => {
+      if (!prev || !Array.isArray(prev.questions)) return prev;
+      const cloned = JSON.parse(JSON.stringify(prev));
+      if (!cloned.questions[qIdx]) return prev;
+      if (nextNote) {
+        cloned.questions[qIdx].voice_note = nextNote;
+      } else {
+        delete cloned.questions[qIdx].voice_note;
+      }
+      return cloned;
+    });
+    onSaved?.();
   };
 
   const downloadProtectedPdf = async (url: string, fallbackName: string) => {
@@ -572,11 +619,23 @@ export function ReportReviewModal({
                                   ) : (
                                     pt.feedback && <p className="text-muted leading-snug">{pt.feedback}</p>
                                   )}
+                                  <InlineMarkPills
+                                    markPoints={pt.mark_points_awarded}
+                                    canEdit={canEdit}
+                                    onToggleMarkPoint={(mpIdx) => toggleMarkPoint(idx, pIdx, true, mpIdx)}
+                                  />
                                 </div>
                               );
                             })}
                           </div>
                         )}
+                        <VoiceNoteControl
+                          submissionId={submissionId}
+                          questionIndex={idx}
+                          voiceNote={q.voice_note}
+                          canEdit={canEdit}
+                          onChange={(nextNote) => updateQuestionVoiceNote(idx, nextNote)}
+                        />
                       </div>
                     );
                   }
@@ -712,11 +771,23 @@ export function ReportReviewModal({
                                     <p className="text-muted leading-snug">{currentReason}</p>
                                   )
                                 )}
+                                <InlineMarkPills
+                                  markPoints={pt.mark_points_awarded}
+                                  canEdit={canEdit}
+                                  onToggleMarkPoint={(mpIdx) => toggleMarkPoint(idx, pIdx, false, mpIdx)}
+                                />
                               </div>
                             );
                           })}
                         </div>
                       )}
+                      <VoiceNoteControl
+                        submissionId={submissionId}
+                        questionIndex={idx}
+                        voiceNote={q.voice_note}
+                        canEdit={canEdit}
+                        onChange={(nextNote) => updateQuestionVoiceNote(idx, nextNote)}
+                      />
                     </div>
                   );
                 })

@@ -14,6 +14,15 @@ import type { GradeBoundaries } from "@/lib/grade-boundaries";
 import { loadStampConfig } from "@/lib/stamper";
 import { annotateMarkedPaperPdf } from "@/lib/marked-paper";
 import { buildPdfFileName } from "@/lib/pdf-filename";
+import { MarkbookExportMenu } from "@/components/grading/MarkbookExportMenu";
+import { QuestionHeatmapStrip } from "@/components/grading/QuestionHeatmapStrip";
+import { CrossClassQuestionModal } from "@/components/grading/CrossClassQuestionModal";
+import { SubmissionBadges } from "@/components/grading/SubmissionBadges";
+import {
+  computeNearMissInfo,
+  detectCopyPatterns,
+  needsAttentionReview,
+} from "@/lib/grading-insights";
 
 interface SavedPaper {
   id: string;
@@ -76,7 +85,7 @@ interface AssignmentGroup {
 }
 
 export default function GradingQueuePage() {
-  const { activeCohortId } = useCohort();
+  const { activeCohortId, activeCohort } = useCohort();
   const { toast } = useToast();
 
   const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -86,10 +95,14 @@ export default function GradingQueuePage() {
   const [error, setError] = useState<string | null>(null);
 
   // Filter & Search
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "GRADED" | "REVIEWED">("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "PENDING" | "GRADED" | "REVIEWED" | "NEEDS_REVIEW">("ALL");
   const [taskTypeFilter, setTaskTypeFilter] = useState<string>("ALL");
   const [studentFilter, setStudentFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [crossClassTarget, setCrossClassTarget] = useState<{
+    group: AssignmentGroup;
+    qNum: number;
+  } | null>(null);
 
   // Active grading states (global context persists across dashboard navigation)
   const {
@@ -501,6 +514,14 @@ export default function GradingQueuePage() {
     ];
   }, [queue]);
 
+  const boundariesByPaperId = useMemo(() => {
+    const map = new Map<string, GradeBoundaries | null>();
+    for (const p of savedPapers) {
+      map.set(p.id, p.grade_boundaries ?? null);
+    }
+    return map;
+  }, [savedPapers]);
+
   // Filter queue items first
   const filteredQueue = useMemo(() => {
     return queue.filter((item) => {
@@ -509,6 +530,7 @@ export default function GradingQueuePage() {
         item.assignment_title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (item.candidate_number || "").toLowerCase().includes(searchQuery.toLowerCase());
 
+      const itemBounds = item.paper_id ? boundariesByPaperId.get(item.paper_id) ?? null : null;
       const matchesStatus =
         statusFilter === "ALL"
           ? true
@@ -516,6 +538,8 @@ export default function GradingQueuePage() {
           ? item.submission_status === "PENDING_GRADING"
           : statusFilter === "GRADED"
           ? item.submission_status === "AI_GRADED" || item.submission_status === "GRADED"
+          : statusFilter === "NEEDS_REVIEW"
+          ? needsAttentionReview(item, itemBounds, activeCohort?.grading_scale)
           : item.submission_status === "REVIEWED";
 
       const matchesTaskType =
@@ -528,7 +552,7 @@ export default function GradingQueuePage() {
 
       return matchesSearch && matchesStatus && matchesTaskType && matchesStudent;
     });
-  }, [queue, searchQuery, statusFilter, taskTypeFilter, studentFilter]);
+  }, [queue, searchQuery, statusFilter, taskTypeFilter, studentFilter, boundariesByPaperId, activeCohort?.grading_scale]);
 
   // Group filtered items by Assignment
   const assignmentGroups: AssignmentGroup[] = useMemo(() => {
@@ -739,6 +763,13 @@ export default function GradingQueuePage() {
     (i) => i.submission_status === "AI_GRADED" || i.submission_status === "GRADED"
   ).length;
   const reviewedCount = queue.filter((i) => i.submission_status === "REVIEWED").length;
+  const needsReviewCount = queue.filter((i) =>
+    needsAttentionReview(
+      i,
+      i.paper_id ? boundariesByPaperId.get(i.paper_id) ?? null : null,
+      activeCohort?.grading_scale
+    )
+  ).length;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
@@ -836,6 +867,15 @@ export default function GradingQueuePage() {
           >
             Reviewed ({reviewedCount})
           </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter("NEEDS_REVIEW")}
+            className={`h-full px-3.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+              statusFilter === "NEEDS_REVIEW" ? "bg-rose-600 text-white" : "text-muted hover:text-foreground"
+            }`}
+          >
+            Needs Review ({needsReviewCount})
+          </button>
         </div>
       </div>
 
@@ -871,6 +911,7 @@ export default function GradingQueuePage() {
             ).length;
             const isBatchGrading = gradingAssignmentId === group.assignmentId;
             const isSavingMap = savingMappingId === group.assignmentId;
+            const copyPatterns = detectCopyPatterns(group.items);
 
             return (
               <div
@@ -1058,8 +1099,15 @@ export default function GradingQueuePage() {
                         )}
                       </button>
                     )}
+                    <MarkbookExportMenu title={group.title} items={group.items} />
                   </div>
                 </div>
+
+                {/* Q1..QN Class Heatmap Strip */}
+                <QuestionHeatmapStrip
+                  items={group.items}
+                  onSelectQuestion={(qNum) => setCrossClassTarget({ group, qNum })}
+                />
 
                 {/* Submissions Table for this Assignment */}
                 <div className="overflow-x-auto">
@@ -1134,6 +1182,17 @@ export default function GradingQueuePage() {
                                   <span className="ml-1.5 text-[11px] font-bold text-primary">
                                     ({item.percentage}) · {item.grade}
                                   </span>
+                                  <SubmissionBadges
+                                    nearMiss={computeNearMissInfo(
+                                      effectiveScore,
+                                      item.total_marks_available,
+                                      item.paper_id
+                                        ? boundariesByPaperId.get(item.paper_id) ?? null
+                                        : null,
+                                      activeCohort?.grading_scale
+                                    )}
+                                    copyHits={copyPatterns.get(item.id) || null}
+                                  />
                                 </div>
                               )}
                             </td>
@@ -1565,6 +1624,23 @@ export default function GradingQueuePage() {
         initialBoundaries={boundariesTarget?.initialBoundaries ?? null}
         onClose={() => setBoundariesTarget(null)}
       />
+
+      {crossClassTarget && (
+        <CrossClassQuestionModal
+          isOpen={!!crossClassTarget}
+          onClose={() => setCrossClassTarget(null)}
+          assignmentTitle={crossClassTarget.group.title}
+          questionNumber={crossClassTarget.qNum}
+          items={
+            assignmentGroups.find(
+              (g) => g.assignmentId === crossClassTarget.group.assignmentId
+            )?.items ?? crossClassTarget.group.items
+          }
+          onSaved={() => {
+            void fetchQueue();
+          }}
+        />
+      )}
     </div>
   );
 }
